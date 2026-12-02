@@ -1,5 +1,5 @@
 // นำลิงก์ Web App URL จาก Google Apps Script มาใส่ตรงนี้
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5d-ueU4VKS2vdGv_ynf25F7lQoxP1QbFOXy7cFivYlQEDrAmywiw_jAc9PMphb10T/exec;
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5d-ueU4VKS2vdGv_ynf25F7lQoxP1QbFOXy7cFivYlQEDrAmywiw_jAc9PMphb10T/exec';
 
 const DEPARTMENTS = [
     "กลุ่มบริหารทั่วไป",
