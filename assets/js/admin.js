@@ -16,12 +16,62 @@ function escapeHtml(str) {
         .replace(/'/g, '&#039;');
 }
 
-// ตัดคำนำหน้าชื่อออกชั่วคราวตอนจับคู่ เพื่อให้ "นางสาวธิดารัตน์..." จับคู่กับ "ธิดารัตน์..." ได้แม่นยำ
+// ตัดคำนำหน้าชื่อออกชั่วคราวตอนจับคู่ชื่อ เพื่อให้ชื่อใน WFH และชื่อในเครื่องสแกนนิ้วจับคู่กันได้แม่นยำ
 function normalizePersonName(name) {
     return String(name || '')
         .replace(/^(ว่าที่ร้อยตรี|ว่าที่\s*ร\.ต\.|ดร\.|นพ\.|พญ\.|นาย|นางสาว|นาง|น\.ส\.)\s*/g, '')
         .replace(/\s+/g, ' ')
         .trim();
+}
+
+// แปลงวันที่ให้อยู่ในรูปแบบมาตรฐาน YYYY-MM-DD เพื่อใช้จับคู่วันต่อวันระหว่างสองชีต
+// รองรับทั้งรูปแบบ 01-10-2026, 01/10/2569 หรือข้อความวันที่ภาษาไทย
+function normalizeDateKey(dateStr) {
+    const raw = String(dateStr || '').trim();
+    if (!raw || raw === '-') return '';
+
+    const dmyMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmyMatch) {
+        const day = dmyMatch[1].padStart(2, '0');
+        const month = dmyMatch[2].padStart(2, '0');
+        let year = parseInt(dmyMatch[3], 10);
+        if (year > 2400) year -= 543;
+        return `${year}-${month}-${day}`;
+    }
+
+    const thaiMonths = {
+        'มกราคม': '01', 'ม.ค.': '01',
+        'กุมภาพันธ์': '02', 'ก.พ.': '02',
+        'มีนาคม': '03', 'มี.ค.': '03',
+        'เมษายน': '04', 'เม.ย.': '04',
+        'พฤษภาคม': '05', 'พ.ค.': '05',
+        'มิถุนายน': '06', 'มิ.ย.': '06',
+        'กรกฎาคม': '07', 'ก.ค.': '07',
+        'สิงหาคม': '08', 'ส.ค.': '08',
+        'กันยายน': '09', 'ก.ย.': '09',
+        'ตุลาคม': '10', 'ต.ค.': '10',
+        'พฤศจิกายน': '11', 'พ.ย.': '11',
+        'ธันวาคม': '12', 'ธ.ค.': '12'
+    };
+
+    const parts = raw.split(/\s+/);
+    if (parts.length >= 3 && thaiMonths[parts[1]]) {
+        const day = String(parts[0]).padStart(2, '0');
+        const month = thaiMonths[parts[1]];
+        let year = parseInt(parts[2], 10);
+        if (year > 2400) year -= 543;
+        return `${year}-${month}-${day}`;
+    }
+
+    return raw.toLowerCase();
+}
+
+function cleanTimeValue(val) {
+    const t = String(val || '').trim();
+    if (!t || t.toLowerCase() === 'nan' || t === 'undefined' || t === 'null') {
+        return '-';
+    }
+    return t;
 }
 
 function initPageBasics() {
@@ -42,19 +92,21 @@ function buildUnifiedRecords(wfhList, scanList) {
 
     wfhList.forEach(item => {
         const cleanName = normalizePersonName(item.fullname);
-        const dateKey = String(item.record_date || '').trim();
+        const dateKey = normalizeDateKey(item.record_date);
         const key = `${cleanName}||${dateKey}`;
 
         if (!map.has(key)) {
             map.set(key, {
                 department: item.department || '-',
                 fullname: item.fullname || '-',
-                date: dateKey || '-',
+                date: item.record_date || '-',
+                dateKey: dateKey,
                 wfh_type: item.work_type || '-',
                 duty_type: item.duty_type || '-',
                 wfh_time: item.record_time || '-',
                 scan_in: '-',
                 scan_out: '-',
+                scan_note: '-',
                 hasWfh: true,
                 hasScan: false
             });
@@ -69,26 +121,33 @@ function buildUnifiedRecords(wfhList, scanList) {
 
     scanList.forEach(item => {
         const cleanName = normalizePersonName(item.fullname);
-        const dateKey = String(item.scan_date || '').trim();
+        const dateKey = normalizeDateKey(item.scan_date);
         const key = `${cleanName}||${dateKey}`;
+        const timeIn = cleanTimeValue(item.time_in);
+        const timeOut = cleanTimeValue(item.time_out);
+        const note = cleanTimeValue(item.note);
 
         if (!map.has(key)) {
             map.set(key, {
                 department: item.scan_group || '-',
                 fullname: item.fullname || '-',
-                date: dateKey || '-',
+                date: item.scan_date || '-',
+                dateKey: dateKey,
                 wfh_type: '-',
                 duty_type: '-',
                 wfh_time: '-',
-                scan_in: item.time_in || '-',
-                scan_out: item.time_out || '-',
+                scan_in: timeIn,
+                scan_out: timeOut,
+                scan_note: note,
                 hasWfh: false,
                 hasScan: true
             });
         } else {
             const existing = map.get(key);
-            existing.scan_in = item.time_in || existing.scan_in;
-            existing.scan_out = item.time_out || existing.scan_out;
+            if (timeIn !== '-') existing.scan_in = timeIn;
+            if (timeOut !== '-') existing.scan_out = timeOut;
+            if (note !== '-') existing.scan_note = note;
+            if (existing.date === '-') existing.date = item.scan_date || '-';
             existing.hasScan = true;
         }
     });
@@ -96,16 +155,30 @@ function buildUnifiedRecords(wfhList, scanList) {
     return Array.from(map.values()).map(row => {
         let statusBadge = '';
         let statusText = '';
+        const hasPunchTime = (row.scan_in !== '-' || row.scan_out !== '-');
+        const noteLower = String(row.scan_note || '').trim();
 
-        if (row.hasScan && row.hasWfh) {
+        if (hasPunchTime && row.hasWfh) {
             statusBadge = '<span class="badge bg-warning text-dark">สแกนนิ้ว + แจ้ง WFH/ราชการ</span>';
             statusText = 'สแกนนิ้ว + แจ้ง WFH/ราชการ';
-        } else if (row.hasScan) {
+        } else if (hasPunchTime) {
             statusBadge = '<span class="badge bg-success">เข้าสำนักงาน (สแกนนิ้ว)</span>';
             statusText = 'เข้าสำนักงาน (สแกนนิ้ว)';
-        } else {
+        } else if (row.hasWfh) {
             statusBadge = '<span class="badge bg-primary">ปฏิบัติงาน WFH / ไปราชการ</span>';
             statusText = 'ปฏิบัติงาน WFH / ไปราชการ';
+        } else if (noteLower !== '-' && noteLower.includes('ลา')) {
+            statusBadge = `<span class="badge bg-info text-dark">${escapeHtml(noteLower)}</span>`;
+            statusText = noteLower;
+        } else if (noteLower !== '-' && (noteLower.includes('ราชการ') || noteLower.includes('นอกสำนักงาน'))) {
+            statusBadge = `<span class="badge bg-secondary">${escapeHtml(noteLower)}</span>`;
+            statusText = noteLower;
+        } else if (noteLower !== '-') {
+            statusBadge = `<span class="badge bg-danger">${escapeHtml(noteLower)}</span>`;
+            statusText = noteLower;
+        } else {
+            statusBadge = '<span class="badge bg-light text-dark border">ไม่พบข้อมูลเวลา</span>';
+            statusText = 'ไม่พบข้อมูลเวลา';
         }
 
         return { ...row, statusBadge, statusText };
@@ -143,12 +216,22 @@ function updateSummaryCards() {
 function renderActiveView() {
     const keyword = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
     const dept = (document.getElementById('filterDepartment')?.value || '').trim();
-    const dateFilter = (document.getElementById('filterDate')?.value || '').trim().toLowerCase();
+    const dateFilterRaw = (document.getElementById('filterDate')?.value || '').trim();
+    const dateFilterLower = dateFilterRaw.toLowerCase();
+    const dateFilterKey = normalizeDateKey(dateFilterRaw);
 
     const thead = document.getElementById('recordsTableHead');
     const tbody = document.getElementById('recordsTableBody');
     const titleEl = document.getElementById('tableTitle');
     const badgeEl = document.getElementById('tableCountBadge');
+
+    const matchesDate = (displayDate, key) => {
+        if (!dateFilterRaw) return true;
+        const dLower = String(displayDate || '').toLowerCase();
+        if (dLower.includes(dateFilterLower)) return true;
+        if (dateFilterKey && key && key.includes(dateFilterKey)) return true;
+        return false;
+    };
 
     if (activeTab === 'unified') {
         titleEl.innerHTML = '<i class="bi bi-layers-fill me-2 text-primary"></i>ตารางเปรียบเทียบสถานะการปฏิบัติงาน (WFH + สแกนนิ้ว)';
@@ -158,18 +241,17 @@ function renderActiveView() {
                 <th>กลุ่มงาน</th>
                 <th>ชื่อ-สกุล</th>
                 <th>วันที่</th>
-                <th>สถานะรวม</th>
+                <th>สถานะ</th>
                 <th>สแกนเข้า - ออก</th>
-                <th>รูปแบบ WFH / ปฏิบัติราชการ</th>
-                <th class="pe-3">เวลาบันทึก WFH</th>
+                <th>หมายเหตุสแกนนิ้ว</th>
+                <th class="pe-3">รูปแบบ WFH / ราชการ</th>
             </tr>
         `;
 
         const filtered = unifiedRecords.filter(r => {
             const matchName = !keyword || String(r.fullname).toLowerCase().includes(keyword);
             const matchDept = !dept || String(r.department).trim() === dept;
-            const matchDate = !dateFilter || String(r.date).toLowerCase().includes(dateFilter);
-            return matchName && matchDept && matchDate;
+            return matchName && matchDept && matchesDate(r.date, r.dateKey);
         });
 
         currentVisibleRows = filtered;
@@ -188,8 +270,8 @@ function renderActiveView() {
                 <td>${escapeHtml(r.date)}</td>
                 <td>${r.statusBadge}</td>
                 <td class="fw-semibold text-success">${escapeHtml(r.scan_in)} - ${escapeHtml(r.scan_out)}</td>
-                <td>${escapeHtml(r.wfh_type)} ${r.duty_type !== '-' ? `<div class="text-muted">${escapeHtml(r.duty_type)}</div>` : ''}</td>
-                <td class="pe-3">${escapeHtml(r.wfh_time)}</td>
+                <td>${escapeHtml(r.scan_note)}</td>
+                <td class="pe-3">${escapeHtml(r.wfh_type)} ${r.duty_type !== '-' ? `<div class="text-muted">${escapeHtml(r.duty_type)}</div>` : ''}</td>
             </tr>
         `).join('');
 
@@ -211,8 +293,7 @@ function renderActiveView() {
         const filtered = wfhRecords.filter(r => {
             const matchName = !keyword || String(r.fullname || '').toLowerCase().includes(keyword) || String(r.id || '').toLowerCase().includes(keyword);
             const matchDept = !dept || String(r.department || '').trim() === dept;
-            const matchDate = !dateFilter || String(r.record_date || '').toLowerCase().includes(dateFilter);
-            return matchName && matchDept && matchDate;
+            return matchName && matchDept && matchesDate(r.record_date, normalizeDateKey(r.record_date));
         });
 
         currentVisibleRows = filtered;
@@ -253,8 +334,7 @@ function renderActiveView() {
         const filtered = scanRecords.filter(r => {
             const matchName = !keyword || String(r.fullname || '').toLowerCase().includes(keyword);
             const matchDept = !dept || String(r.scan_group || '').trim() === dept;
-            const matchDate = !dateFilter || String(r.scan_date || '').toLowerCase().includes(dateFilter);
-            return matchName && matchDept && matchDate;
+            return matchName && matchDept && matchesDate(r.scan_date, normalizeDateKey(r.scan_date));
         });
 
         currentVisibleRows = filtered;
@@ -271,9 +351,9 @@ function renderActiveView() {
                 <td>${escapeHtml(r.scan_date)}</td>
                 <td>${escapeHtml(r.scan_group)}</td>
                 <td class="fw-semibold text-dark">${escapeHtml(r.fullname)}</td>
-                <td class="text-success fw-semibold">${escapeHtml(r.time_in)}</td>
-                <td class="text-danger fw-semibold">${escapeHtml(r.time_out)}</td>
-                <td class="pe-3">${escapeHtml(r.note || '-')}</td>
+                <td class="text-success fw-semibold">${escapeHtml(cleanTimeValue(r.time_in))}</td>
+                <td class="text-danger fw-semibold">${escapeHtml(cleanTimeValue(r.time_out))}</td>
+                <td class="pe-3">${escapeHtml(cleanTimeValue(r.note))}</td>
             </tr>
         `).join('');
     }
@@ -317,7 +397,7 @@ function exportCurrentTabToCsv() {
         return;
     }
 
-    const keys = Object.keys(currentVisibleRows[0]).filter(k => k !== 'statusBadge' && k !== 'hasWfh' && k !== 'hasScan');
+    const keys = Object.keys(currentVisibleRows[0]).filter(k => !['statusBadge', 'hasWfh', 'hasScan', 'dateKey'].includes(k));
     const csvLines = [
         keys.join(','),
         ...currentVisibleRows.map(row => keys.map(k => `"${String(row[k] || '').replace(/"/g, '""')}"`).join(','))
