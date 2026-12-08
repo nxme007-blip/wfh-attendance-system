@@ -1,72 +1,199 @@
-// นำลิงก์ Web App URL จาก Google Apps Script มาใส่ตรงนี้
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5d-ueU4VKS2vdGv_ynf25F7lQoxP1QbFOXy7cFivYlQEDrAmywiw_jAc9PMphb10T/exec';
 
 const DEPARTMENTS = [
-    "กลุ่มบริหารทั่วไป",
-    "กลุ่มพัฒนาองค์กร",
-    "กลุ่มยุทธศาสตร์และแผนงาน",
-    "กลุ่มพัฒนานวัตกรรมและวิจัย",
-    "กลุ่มสื่อสารความเสี่ยงโรคและภัยสุขภาพ",
-    "กลุ่มห้องปฏิบัติการทางการแพทย์ด้านควบคุมโรค",
-    "กลุ่มระบาดวิทยาและตอบโต้ภาวะฉุกเฉินทางสาธารณสุข",
-    "กลุ่มโรคติดต่อ",
-    "กลุ่มโรคติดต่อเรื้อรัง",
-    "กลุ่มโรคไม่ติดต่อ",
-    "กลุ่มโรคติดต่อนำโดยแมลง",
-    "ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.1 กำแพงเพชร",
-    "ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.2 นครสวรรค์"
+    'กลุ่มบริหารทั่วไป',
+    'กลุ่มพัฒนาองค์กร',
+    'กลุ่มยุทธศาสตร์และแผนงาน',
+    'กลุ่มพัฒนานวัตกรรมและวิจัย',
+    'กลุ่มสื่อสารความเสี่ยงโรคและภัยสุขภาพ',
+    'กลุ่มระบาดวิทยาและตอบโต้ภาวะฉุกเฉินทางสาธารณสุข',
+    'กลุ่มโรคติดต่อ',
+    'กลุ่มโรคติดต่อเรื้อรัง',
+    'กลุ่มโรคไม่ติดต่อ',
+    'กลุ่มโรคจากการประกอบอาชีพและสิ่งแวดล้อม',
+    'กลุ่มโรคติดต่อนำโดยแมลง',
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.1 จังหวัดกำแพงเพชร',
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.2 จังหวัดนครสวรรค์'
 ];
 
-let isSubmitting = false;
+const STAFF_BY_DEPARTMENT = {
+    'กลุ่มบริหารทั่วไป': [
+        'นางนงเยาว์ ปานพิม',
+        'นางสาวศิริพร กวินธัญสิริ',
+        'นายโกสินทร์ แสงแก้ว',
+        'นางสาวนภสวรรณ มากบุญ',
+        'นางภัททิรา กุวะลัย',
+        'นางชัญญานุช ข่วงบุญ',
+        'นายภาคภูมิ สิทธิชุม',
+        'นางสาวแพรพลอย พุฒิรัชตพิศุทธิ์',
+        'นางยุภาพร จันทรัตน์',
+        'นายศุภกร เรืองจรัส',
+        'นางสาวปิยะวรรณ รินอินทร์',
+        'นางสาวมาริษา พูลเกิด',
+        'นางอษาวดี หงษ์ไกร',
+        'นางสาวอรอุมา นนท์สุข',
+        'นางสาววาทินี เพ็งเที่ยง',
+        'นางสาวสุจิตรา อยู่เกษม',
+        'นางสาวดาราวรรณ อาษารบ',
+        'นางสาวพัชรี อนุตรพงศ์',
+        'นางสาวพรทิพย์ ท้วมนิ่ม',
+        'นางสาวพิชญาภา วงวิภาค',
+        'นางสาวพิชญ์ธิดา ไกรนิตย์',
+        'นายนพพร ตระเตี้ย',
+        'นายชัชพงศ์ สาลี',
+        'นายธนกฤต สมพงษ์',
+        'นายพันธ์ศักดิ์ คุ้มคำ',
+        'นายกษินัย เจริญกิจ',
+        'นางทัศนี ธนบัตร',
+        'นายจุลจักร์ จันดาห์',
+        'นางปริณดา จันดาห์',
+        'นางสาวสุปราณี อำวิถี',
+        'นางสาวสุปราณี สุขดารา',
+        'นางสาวปัทมา ฟักสุข',
+        'นายสมชาย นิยมเดช'
+    ],
+    'กลุ่มพัฒนาองค์กร': [
+        'นายนิธิรุจน์ เพ็ชร์สินเดชากุล',
+        'นางสาวอมรรัตน์ กล่ำทัพ',
+        'นางพิมพ์พิชชา ขันตี',
+        'นางสาวณฐิฏิษา พัดดำ',
+        'นางสาวรัชภร มั่นมานะเสรี',
+        'นางสาวนิชาภา จูเจี่ย',
+        'นางสาวนิภาวรรณ ตาวรรณา',
+        'นางสาวธนิดา วงศ์ขจรเดช',
+        'นายอธิพันธุ์ วิไลลักษณ์',
+        'นางสาวสุรัตนา สหัสพันธ์',
+        'นางสาวณัฏฐานันทน์ ทองใบ',
+        'นางสาววิลาวัณย์ เพิ่มผล',
+        'นางสาวกุลิสรา ทองคำพูล'
+    ],
+    'กลุ่มยุทธศาสตร์และแผนงาน': [
+        'นางอมรรัตน์ อภัยเทศพานิช',
+        'นายศราวุฒิ ทั้งนาค',
+        'นางสาวพณิดา นาถนอม',
+        'นางสาววศินี โตสำราญ',
+        'ว่าที่ร้อยตรีกิติคุณ ไชยสาร',
+        'นางสาวพรณิชา ป้อมคำ',
+        'นายพงศธร กันณะ',
+        'นางสาวสโรชา เพ็ญเขตกิจ',
+        'ว่าที่ร้อยตรีกฤษณศักดิ์ มาสูตร',
+        'นายทรงพล ชมภูพู่',
+        'นายเทพฤทธิ์ จันทร์สาคร',
+        'นางสาวฝนทิพย์ รุ่งเรื่องเกษตร'
+    ],
+    'กลุ่มพัฒนานวัตกรรมและวิจัย': [
+        'นายรัชตาณ จันทรตัน',
+        'นางสาวฐิติภัทร จันเกษม',
+        'นางสาวนิชาภา เสนามาตย์',
+        'นายธณัฐ ฝั้นชมภู',
+        'นายสุพัฒน์ คงฟัก',
+        'นางสาวกุลชา กุณาฝั้น'
+    ],
+    'กลุ่มสื่อสารความเสี่ยงโรคและภัยสุขภาพ': [
+        'นายสันติ เกิดทองทวี',
+        'นายอานุวัฒ ราณรงค์',
+        'นายบัญชา สามารถ',
+        'นางสาวนิศามณี รอดแก้ว',
+        'นางสาวธัญญลักษณ์ โสระฎา',
+        'นางสาวปณิชกานต์ บุญรมย์',
+        'นางสาวสุวรรณา เขื่อนคำ',
+        'นายศรัณย์ น้อยเมือง',
+        'นายวัฒนา แข็งทน',
+        'นายประกาศิต พิมพ์พันธุ์ดี'
+    ],
+    'กลุ่มระบาดวิทยาและตอบโต้ภาวะฉุกเฉินทางสาธารณสุข': [
+        'นางสาวอุทัยพร อัครานุภาพพงศ์',
+        'นางสาวสุธิดา แก้วทา',
+        'นางสาวพรชนก กลิ่นบุญ',
+        'นายนพปฎล เสียงเพราะ',
+        'นางสาวนภารัตน์ บุญมีจ้อย',
+        'นายเด่นชัย กวยทอง',
+        'นางสาวโสภิตตรา สมหารวงค์',
+        'นายภัทรวิช โชคดีพงษ์',
+        'นางสาวศนิษตา วิจิตร'
+    ],
+    'กลุ่มโรคติดต่อ': [
+        'นางสาวปณิษรา จันทรวิมูล',
+        'นางสาวภาวิณีย์ บุญศรี',
+        'นางสาวอ้อยทิพย์ ยาโสภา',
+        'นางสาวกนกวรรณ คติธรรมบัญชา',
+        'นางสาวมิ่งกมล พาจันทร์ดี',
+        'นายพันศักดิ์ พาโทน'
+    ],
+    'กลุ่มโรคติดต่อเรื้อรัง': [
+        'นางสาวธนกรณ์ พรหมมูล',
+        'นางสาวพนิดา ประทุมวัน',
+        'นางสาวศรัญญา สุขอ่ำ',
+        'นางสาวจุฑามาศ เจียมเจือจันทร์',
+        'นางสาวเกวลิน มีสิงห์',
+        'นางสาวบุษบง แก้วดวงเล็ก',
+        'นายพันธวัชร นุ่มเหลือ'
+    ],
+    'กลุ่มโรคไม่ติดต่อ': [
+        'นางสาวศิริพัทธ์ มัมวาล',
+        'นางสาวกาญจนา เอี่ยมอักษร',
+        'นางสาวศิริกร ธงชาย',
+        'นายวัชรา จันทร์กระจ่าง',
+        'นายทวีศักดิ์ มีสวัสดิ์',
+        'นางสาวธิดารัตน์ งอมสันเทียะ',
+        'นางสาวศิรินทิพย์ ศาสัตชวาลวงศ์',
+        'นางสาววิภาวดี ขจีรัมย์',
+        'นางสาวสุพัตรา ช้างทอง',
+        'นางสาวพยุดา เป้าศาสตร์'
+    ],
+    'กลุ่มโรคจากการประกอบอาชีพและสิ่งแวดล้อม': [
+        'นางสาวนันท์นภัส ปทุมมาศ',
+        'นางวันวิสา ประทุม',
+        'นางสาวภัศราภรณ์ ฤกษ์สุขสมบัติ',
+        'นางสาวอรัญญา สมานกุล',
+        'นางสาวกนิษฐรินทร์ จินาจันทร์',
+        'นางสาวสุทธิดา ชัยเรืองเดช',
+        'นางสาวนันท์นภัส ขันแก้ว'
+    ],
+    'กลุ่มโรคติดต่อนำโดยแมลง': [
+        'นางสาวกิตติยาภรณ์ ธรรมาธร',
+        'นางสาวณัฐธญา วิไลวรรณ',
+        'นางสาวหนึ่งฤทัย ใจเมือง',
+        'นางสาวนาถยา สันทัด',
+        'นายธรกร ปานสมบัติ',
+        'นางสาวสุภาพร ยั่งมงคล',
+        'นางสาวภัณฑิญา นิลแนม',
+        'นางสาวอังสุมา ลิริโรจน์กาญจน',
+        'นางสาวอจลญา อ้อมวลีรักษ'
+    ],
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.1 จังหวัดกำแพงเพชร': [
+        'นางกิตติมา มหานิยม',
+        'นายสามารถ เฮียงสุข',
+        'นางกรรณิการ์ บุญช่วย',
+        'นางเรืองสิริ สุประกอบ',
+        'นายมานพ ดาราน้อย',
+        'นายขวัญพงศ์ สังจิโสภิต',
+        'นายมาโนช ขัดแก้ว',
+        'นายณัฐพร จำปาเกตุ',
+        'นายมานัส ดาราน้อย',
+        'นางจิรวรรณ ประสิทธิ์เขตกิจ'
+    ],
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.2 จังหวัดนครสวรรค์': [
+        'พ.อ.อ.พิษณุพล ครองสุวรรณ์',
+        'นายรุ่งโรจน์ อินทะเล',
+        'นายเกรียงไกร เข็มทอง',
+        'นายสุมิตร ทิศสุวรรณ์',
+        'นายบรรจบ พุทธรัตน์',
+        'นายอานนท์ นวนิ่ม',
+        'นางสาวณัฐกาญจน์ สุขขี',
+        'นายสวัสดิ์ มีเผ่า'
+    ]
+};
 
-document.addEventListener('DOMContentLoaded', () => {
-    renderDepartments();
-    setBuddhistYear();
-    updateClock();
-    setInterval(updateClock, 1000);
-
-    setupCardSelection('.dept-card', 'departmentInput');
-    setupCardSelection('.work-type-card', 'workTypeInput');
-    setupCardSelection('.duty-type-card', 'dutyTypeInput');
-
-    document.getElementById('wfhForm').addEventListener('submit', handleFormSubmit);
-});
-
-function renderDepartments() {
-    const container = document.getElementById('departmentList');
-    container.innerHTML = DEPARTMENTS.map((dept, idx) => `
-        <div class="col-md-6">
-            <div class="select-card dept-card" data-value="${escapeHtml(dept)}">
-                <div class="icon-box"><i class="bi bi-building"></i></div>
-                <div class="fw-semibold text-dark small">${idx + 1}. ${escapeHtml(dept)}</div>
-                <div class="check-indicator"><i class="bi bi-check-circle-fill"></i></div>
-            </div>
-        </div>
-    `).join('');
-}
-
-function escapeHtml(str) {
-    return str.replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-}
-
-function setBuddhistYear() {
-    const now = new Date();
-    const thaiYear = Number(now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric' })) + 543;
-    const el = document.getElementById('footerYear');
-    if (el) el.textContent = thaiYear;
-}
-
-function updateClock() {
-    const now = new Date();
-    const thaiDate = now.toLocaleDateString('th-TH', {
+function getBangkokNow(dateObj = new Date()) {
+    const dateFormatter = new Intl.DateTimeFormat('th-TH', {
         timeZone: 'Asia/Bangkok',
         year: 'numeric',
         month: 'long',
         day: 'numeric'
     });
-    const thaiTime = now.toLocaleTimeString('th-TH', {
+
+    const timeFormatter = new Intl.DateTimeFormat('th-TH', {
         timeZone: 'Asia/Bangkok',
         hour: '2-digit',
         minute: '2-digit',
@@ -74,182 +201,332 @@ function updateClock() {
         hour12: false
     });
 
-    const clockEl = document.getElementById('liveClock');
-    if (clockEl) clockEl.textContent = `${thaiDate} เวลา ${thaiTime} น.`;
+    const yearFormatter = new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        year: 'numeric'
+    });
 
-    const sumDateEl = document.getElementById('sumRecordDate');
-    const sumTimeEl = document.getElementById('sumRecordTime');
-    if (sumDateEl && sumTimeEl) {
-        sumDateEl.textContent = thaiDate;
-        sumTimeEl.textContent = `${thaiTime} น.`;
+    return {
+        dateText: dateFormatter.format(dateObj),
+        timeText: `${timeFormatter.format(dateObj)} น.`,
+        yearText: yearFormatter.format(dateObj)
+    };
+}
+
+function updateClockAndFooter() {
+    const now = getBangkokNow(new Date());
+    const liveClock = document.getElementById('liveClock');
+    const footerYear = document.getElementById('footerYear');
+
+    if (liveClock) {
+        liveClock.textContent = `${now.dateText} เวลา ${now.timeText}`;
+    }
+    if (footerYear && !footerYear.textContent) {
+        footerYear.textContent = now.yearText;
     }
 }
 
-function setupCardSelection(cardSelector, hiddenInputId) {
-    const cards = document.querySelectorAll(cardSelector);
-    const hiddenInput = document.getElementById(hiddenInputId);
+function renderDepartments() {
+    const container = document.getElementById('departmentList');
+    const hiddenInput = document.getElementById('departmentInput');
+    if (!container || !hiddenInput) return;
 
-    cards.forEach(card => {
+    container.innerHTML = '';
+
+    DEPARTMENTS.forEach((dept, index) => {
+        const col = document.createElement('div');
+        col.className = 'col-md-6';
+
+        const card = document.createElement('div');
+        card.className = 'select-card dept-card h-100';
+        card.dataset.value = dept;
+        card.innerHTML = `
+            <div class="icon-box">${index + 1}</div>
+            <div class="flex-grow-1">
+                <div class="fw-bold text-dark small lh-sm">${escapeHtml(dept)}</div>
+            </div>
+            <div class="check-indicator"><i class="bi bi-check-circle-fill"></i></div>
+        `;
+
         card.addEventListener('click', () => {
-            cards.forEach(c => c.classList.remove('selected'));
-            card.classList.add('selected');
-            hiddenInput.value = card.getAttribute('data-value');
+            document.querySelectorAll('.dept-card').forEach((el) => el.classList.remove('selected', 'active'));
+            card.classList.add('selected', 'active');
+            hiddenInput.value = dept;
+        });
+
+        col.appendChild(card);
+        container.appendChild(col);
+    });
+}
+
+function renderStaffDropdown(department) {
+    const selectEl = document.getElementById('fullnameInput');
+    if (!selectEl) return;
+
+    const currentSelected = selectEl.value;
+    const staffList = STAFF_BY_DEPARTMENT[department] || [];
+
+    selectEl.innerHTML = '<option value="" selected disabled>-- กรุณาเลือกชื่อ-สกุลของท่าน --</option>';
+
+    staffList.forEach((personName) => {
+        const opt = document.createElement('option');
+        opt.value = personName;
+        opt.textContent = personName;
+        if (personName === currentSelected) {
+            opt.selected = true;
+        }
+        selectEl.appendChild(opt);
+    });
+}
+
+function bindOptionCards(selectorClass, hiddenInputId) {
+    const hiddenInput = document.getElementById(hiddenInputId);
+    if (!hiddenInput) return;
+
+    document.querySelectorAll(selectorClass).forEach((card) => {
+        card.addEventListener('click', () => {
+            document.querySelectorAll(selectorClass).forEach((el) => el.classList.remove('selected', 'active'));
+            card.classList.add('selected', 'active');
+            hiddenInput.value = card.dataset.value || '';
         });
     });
+}
+
+function setStepper(stepNumber) {
+    document.querySelectorAll('.stepper-item').forEach((item) => {
+        const s = Number(item.dataset.step);
+        item.classList.remove('active', 'completed');
+        if (s < stepNumber) {
+            item.classList.add('completed');
+        } else if (s === stepNumber) {
+            item.classList.add('active');
+        }
+    });
+}
+
+function showStep(stepNumber) {
+    document.querySelectorAll('.step-section').forEach((sec) => sec.classList.add('d-none'));
+    const target = document.getElementById(`step${stepNumber}`);
+    if (target) {
+        target.classList.remove('d-none');
+    }
+    setStepper(stepNumber);
+
+    if (stepNumber === 2) {
+        const displayDept = document.getElementById('displayDepartment');
+        const deptVal = document.getElementById('departmentInput').value;
+        if (displayDept) displayDept.value = deptVal;
+        renderStaffDropdown(deptVal);
+    }
+
+    if (stepNumber === 5) {
+        fillSummary();
+    }
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function nextStep(currentStep) {
     if (currentStep === 1) {
         const dept = document.getElementById('departmentInput').value.trim();
-        if (!dept) return showWarning('กรุณาเลือกกลุ่มงานที่ท่านสังกัดก่อนดำเนินการต่อ');
-        document.getElementById('displayDepartment').value = dept;
-    }
-    if (currentStep === 2) {
-        const fullname = document.getElementById('fullnameInput').value.trim();
-        if (!fullname || fullname.length < 4) {
-            document.getElementById('fullnameInput').focus();
-            return showWarning('กรุณากรอกชื่อ-สกุลให้ครบถ้วน');
+        if (!dept) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'กรุณาเลือกกลุ่มงาน',
+                text: 'กรุณาเลือกกลุ่มงานที่ท่านสังกัดก่อนดำเนินการต่อ',
+                confirmButtonText: 'ตกลง',
+                confirmButtonColor: '#0f294a'
+            });
+            return;
         }
-    }
-    if (currentStep === 3) {
+        showStep(2);
+    } else if (currentStep === 2) {
+        const fullnameEl = document.getElementById('fullnameInput');
+        const fullname = fullnameEl.value.trim();
+        if (!fullname) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'กรุณาเลือกชื่อ-สกุล',
+                text: 'กรุณาเลือกชื่อ-สกุลของผู้ปฏิบัติงานจากรายการ',
+                confirmButtonText: 'ตกลง',
+                confirmButtonColor: '#0f294a'
+            });
+            fullnameEl.focus();
+            return;
+        }
+        showStep(3);
+    } else if (currentStep === 3) {
         const workType = document.getElementById('workTypeInput').value.trim();
-        if (!workType) return showWarning('โปรดเลือกประเภทการปฏิบัติงานก่อนดำเนินการต่อ');
-    }
-    if (currentStep === 4) {
+        if (!workType) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'กรุณาเลือกรูปแบบการปฏิบัติงาน',
+                text: 'กรุณาเลือกรูปแบบการปฏิบัติงานของท่านในวันนี้ก่อนดำเนินการต่อ',
+                confirmButtonText: 'ตกลง',
+                confirmButtonColor: '#0f294a'
+            });
+            return;
+        }
+        showStep(4);
+    } else if (currentStep === 4) {
         const dutyType = document.getElementById('dutyTypeInput').value.trim();
-        if (!dutyType) return showWarning('โปรดเลือกประเภทการปฏิบัติราชการก่อนดำเนินการต่อ');
-        populateSummary();
+        if (!dutyType) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'กรุณาเลือกประเภทการปฏิบัติราชการ',
+                text: 'กรุณาเลือกลักษณะการปฏิบัติราชการที่เกี่ยวข้องก่อนดำเนินการต่อ',
+                confirmButtonText: 'ตกลง',
+                confirmButtonColor: '#0f294a'
+            });
+            return;
+        }
+        showStep(5);
     }
-    showStep(currentStep + 1);
 }
 
 function prevStep(currentStep) {
-    showStep(currentStep - 1);
+    if (currentStep > 1) {
+        showStep(currentStep - 1);
+    }
 }
 
-function showStep(stepNumber) {
-    document.querySelectorAll('.step-section').forEach(sec => sec.classList.add('d-none'));
-    const target = document.getElementById(`step${stepNumber}`);
-    if (target) target.classList.remove('d-none');
-
-    document.querySelectorAll('.stepper-item').forEach(item => {
-        const step = parseInt(item.getAttribute('data-step'), 10);
-        item.classList.remove('active', 'completed');
-        if (step < stepNumber) item.classList.add('completed');
-        else if (step === stepNumber) item.classList.add('active');
-    });
-
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+function fillSummary() {
+    const now = getBangkokNow(new Date());
+    document.getElementById('sumDepartment').textContent = document.getElementById('departmentInput').value || '-';
+    document.getElementById('sumFullname').textContent = document.getElementById('fullnameInput').value.trim() || '-';
+    document.getElementById('sumWorkType').textContent = document.getElementById('workTypeInput').value || '-';
+    document.getElementById('sumDutyType').textContent = document.getElementById('dutyTypeInput').value || '-';
+    document.getElementById('sumRecordDate').textContent = now.dateText;
+    document.getElementById('sumRecordTime').textContent = now.timeText;
 }
 
-function populateSummary() {
-    document.getElementById('sumDepartment').textContent = document.getElementById('departmentInput').value;
-    document.getElementById('sumFullname').textContent = document.getElementById('fullnameInput').value.trim();
-    document.getElementById('sumWorkType').textContent = document.getElementById('workTypeInput').value;
-    document.getElementById('sumDutyType').textContent = document.getElementById('dutyTypeInput').value;
-    updateClock();
+function resetFormAll() {
+    const form = document.getElementById('wfhForm');
+    if (form) form.reset();
+
+    document.getElementById('departmentInput').value = '';
+    document.getElementById('displayDepartment').value = '';
+    document.getElementById('fullnameInput').innerHTML = '<option value="" selected disabled>-- กรุณาเลือกชื่อ-สกุลของท่าน --</option>';
+    document.getElementById('workTypeInput').value = '';
+    document.getElementById('dutyTypeInput').value = '';
+
+    document.querySelectorAll('.select-card').forEach((card) => card.classList.remove('selected', 'active'));
+    showStep(1);
 }
 
-function showWarning(message) {
-    Swal.fire({
-        icon: 'warning',
-        title: 'แจ้งเตือน',
-        text: message,
-        confirmButtonText: 'ตกลง',
-        confirmButtonColor: '#0f294a'
-    });
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
 }
 
-async function handleFormSubmit(e) {
-    e.preventDefault();
-    if (isSubmitting) return;
+async function submitWfhForm(event) {
+    event.preventDefault();
 
     const department = document.getElementById('departmentInput').value.trim();
     const fullname = document.getElementById('fullnameInput').value.trim();
     const workType = document.getElementById('workTypeInput').value.trim();
     const dutyType = document.getElementById('dutyTypeInput').value.trim();
+    const now = getBangkokNow(new Date());
 
     if (!department || !fullname || !workType || !dutyType) {
-        return showWarning('ข้อมูลไม่ครบถ้วน กรุณาตรวจสอบข้อมูลอีกครั้ง');
+        Swal.fire({
+            icon: 'warning',
+            title: 'ข้อมูลยังไม่ครบถ้วน',
+            text: 'กรุณาตรวจสอบข้อมูลในแต่ละขั้นตอนให้ครบก่อนส่งข้อมูล',
+            confirmButtonText: 'ตกลง',
+            confirmButtonColor: '#0f294a'
+        });
+        return;
     }
 
-    if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.includes('ใส่_DEPLOYMENT_ID')) {
-        return showWarning('ยังไม่ได้ตั้งค่าลิงก์ GAS_WEB_APP_URL ในไฟล์ assets/js/app.js');
+    if (!GAS_WEB_APP_URL) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'แจ้งเตือน',
+            text: 'ยังไม่ได้ตั้งค่าลิงก์ GAS_WEB_APP_URL ในไฟล์ assets/js/app.js',
+            confirmButtonText: 'ตกลง',
+            confirmButtonColor: '#0f294a'
+        });
+        return;
     }
 
-    isSubmitting = true;
-    const btnSubmit = document.getElementById('btnSubmitForm');
-    const btnBack = document.getElementById('btnBackStep5');
-    const originalHtml = btnSubmit.innerHTML;
+    const payload = {
+        department,
+        fullname,
+        work_type: workType,
+        duty_type: dutyType,
+        record_date: now.dateText,
+        record_time: now.timeText,
+        submitted_at: new Date().toISOString()
+    };
 
-    btnSubmit.disabled = true;
-    btnBack.disabled = true;
-    btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>กำลังบันทึกข้อมูล...';
+    Swal.fire({
+        title: 'กำลังบันทึกข้อมูล...',
+        text: 'กรุณารอสักครู่ ระบบกำลังบันทึกข้อมูลการปฏิบัติงาน',
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        didOpen: () => {
+            Swal.showLoading();
+        }
+    });
 
     try {
-        const params = new URLSearchParams();
-        params.append('department', department);
-        params.append('fullname', fullname);
-        params.append('work_type', workType);
-        params.append('duty_type', dutyType);
-
         const response = await fetch(GAS_WEB_APP_URL, {
             method: 'POST',
-            body: params
+            headers: {
+                'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify(payload)
         });
 
         const result = await response.json();
 
-        if (result.status === 'success') {
+        if (result && result.status === 'success') {
             Swal.fire({
                 icon: 'success',
                 title: 'บันทึกข้อมูลการปฏิบัติงานเรียบร้อยแล้ว',
                 html: `
-                    <div class="text-start bg-light p-3 rounded border small mt-2">
-                        <div><strong>ชื่อ-สกุล:</strong> ${escapeHtml(fullname)}</div>
+                    <div class="text-start mt-2 small">
+                        <div><strong>ผู้ปฏิบัติงาน:</strong> ${escapeHtml(fullname)}</div>
                         <div><strong>กลุ่มงาน:</strong> ${escapeHtml(department)}</div>
-                        <div><strong>วันที่บันทึก:</strong> ${escapeHtml(result.data.record_date_th)}</div>
-                        <div><strong>เวลาที่บันทึก:</strong> ${escapeHtml(result.data.record_time)} น.</div>
+                        <div><strong>วันที่:</strong> ${escapeHtml(now.dateText)}</div>
+                        <div><strong>เวลา:</strong> ${escapeHtml(now.timeText)}</div>
                     </div>
                 `,
                 confirmButtonText: 'กลับไปหน้าแรกเพื่อเริ่มรายการใหม่',
-                confirmButtonColor: '#0f294a',
-                allowOutsideClick: false,
-                allowEscapeKey: false
-            }).then(res => {
-                if (res.isConfirmed) resetSystem();
+                confirmButtonColor: '#157347',
+                allowOutsideClick: false
+            }).then(() => {
+                resetFormAll();
             });
         } else {
-            throw new Error(result.message || 'ไม่สามารถบันทึกข้อมูลได้');
+            throw new Error(result && result.message ? result.message : 'ไม่สามารถบันทึกข้อมูลได้');
         }
     } catch (error) {
         Swal.fire({
             icon: 'error',
-            title: 'เกิดข้อผิดพลาด',
-            text: error.message,
-            confirmButtonText: 'ตกลง',
-            confirmButtonColor: '#dc2626'
+            title: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล',
+            text: error.message || 'ไม่สามารถเชื่อมต่อกับฐานข้อมูลได้ กรุณาลองใหม่อีกครั้ง',
+            confirmButtonText: 'ปิดหน้าต่าง',
+            confirmButtonColor: '#0f294a'
         });
-        isSubmitting = false;
-        btnSubmit.disabled = false;
-        btnBack.disabled = false;
-        btnSubmit.innerHTML = originalHtml;
     }
 }
 
-function resetSystem() {
-    document.getElementById('wfhForm').reset();
-    document.getElementById('departmentInput').value = '';
-    document.getElementById('workTypeInput').value = '';
-    document.getElementById('dutyTypeInput').value = '';
-    document.querySelectorAll('.select-card').forEach(c => c.classList.remove('selected'));
+document.addEventListener('DOMContentLoaded', () => {
+    renderDepartments();
+    bindOptionCards('.work-type-card', 'workTypeInput');
+    bindOptionCards('.duty-type-card', 'dutyTypeInput');
+    updateClockAndFooter();
+    setInterval(updateClockAndFooter, 1000);
+    setStepper(1);
 
-    isSubmitting = false;
-    const btnSubmit = document.getElementById('btnSubmitForm');
-    const btnBack = document.getElementById('btnBackStep5');
-    btnSubmit.disabled = false;
-    btnBack.disabled = false;
-    btnSubmit.innerHTML = '<i class="bi bi-check-circle-fill me-2"></i> ยืนยันและส่งข้อมูล';
-
-    showStep(1);
-}
+    const form = document.getElementById('wfhForm');
+    if (form) {
+        form.addEventListener('submit', submitWfhForm);
+    }
+});
