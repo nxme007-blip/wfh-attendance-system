@@ -1,4 +1,5 @@
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5d-ueU4VKS2vdGv_ynf25F7lQoxP1QbFOXy7cFivYlQEDrAmywiw_jAc9PMphb10T/exec';
+const ADMIN_BACKEND_URL = 'https://docs.google.com/spreadsheets/d/';
 
 const DEPARTMENTS = [
     'กลุ่มบริหารทั่วไป',
@@ -184,6 +185,26 @@ const STAFF_BY_DEPARTMENT = {
         'นายสวัสดิ์ มีเผ่า'
     ]
 };
+
+function initFloatingAdminButton() {
+    const adminBtn = document.getElementById('floatingAdminBtn');
+    if (!adminBtn) return;
+
+    adminBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (!ADMIN_BACKEND_URL || ADMIN_BACKEND_URL === 'https://docs.google.com/spreadsheets/d/') {
+            Swal.fire({
+                icon: 'info',
+                title: 'ยังไม่ได้ตั้งค่าลิงก์หลังบ้าน',
+                text: 'กรุณาระบุลิงก์หลังบ้านในตัวแปร ADMIN_BACKEND_URL ที่ไฟล์ assets/js/app.js',
+                confirmButtonText: 'ตกลง',
+                confirmButtonColor: '#0f294a'
+            });
+            return;
+        }
+        window.open(ADMIN_BACKEND_URL, '_blank', 'noopener,noreferrer');
+    });
+}
 
 function getBangkokNow(dateObj = new Date()) {
     const dateFormatter = new Intl.DateTimeFormat('th-TH', {
@@ -518,6 +539,7 @@ async function submitWfhForm(event) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    initFloatingAdminButton();
     renderDepartments();
     bindOptionCards('.work-type-card', 'workTypeInput');
     bindOptionCards('.duty-type-card', 'dutyTypeInput');
