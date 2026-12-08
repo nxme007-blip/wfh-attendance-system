@@ -1,4 +1,4 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzQgsA5UW5SpkDTFbhJ9zxFPFQE65TtpR-oxZER8ccAJgrbEdSRbR097fVVb6vmHVz6/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwSaPIcqsXNndWxplKOhUo3mkOEDtREpfKwL1H-sihIFQUoK_-C_rmGY9TTXhnFIPNB/exec';
 const GOOGLE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Afzw_VLVZu8d4s32S86LIC2CIguu6ebgvhdAvFj2u98/edit?gid=422064014#gid=422064014';
 
 let wfhRecords = [];
@@ -16,7 +16,6 @@ function escapeHtml(str) {
         .replace(/'/g, '&#039;');
 }
 
-// ตัดคำนำหน้าชื่อออกชั่วคราวตอนจับคู่ชื่อ เพื่อให้ชื่อใน WFH และชื่อในเครื่องสแกนนิ้วจับคู่กันได้แม่นยำ
 function normalizePersonName(name) {
     return String(name || '')
         .replace(/^(ว่าที่ร้อยตรี|ว่าที่\s*ร\.ต\.|ดร\.|นพ\.|พญ\.|นาย|นางสาว|นาง|น\.ส\.)\s*/g, '')
@@ -24,8 +23,6 @@ function normalizePersonName(name) {
         .trim();
 }
 
-// แปลงวันที่ให้อยู่ในรูปแบบมาตรฐาน YYYY-MM-DD เพื่อใช้จับคู่วันต่อวันระหว่างสองชีต
-// รองรับทั้งรูปแบบ 01-10-2026, 01/10/2569 หรือข้อความวันที่ภาษาไทย
 function normalizeDateKey(dateStr) {
     const raw = String(dateStr || '').trim();
     if (!raw || raw === '-') return '';
@@ -97,6 +94,7 @@ function buildUnifiedRecords(wfhList, scanList) {
 
         if (!map.has(key)) {
             map.set(key, {
+                id: item.id || '-',
                 department: item.department || '-',
                 fullname: item.fullname || '-',
                 date: item.record_date || '-',
@@ -112,6 +110,7 @@ function buildUnifiedRecords(wfhList, scanList) {
             });
         } else {
             const existing = map.get(key);
+            existing.id = item.id || existing.id;
             existing.wfh_type = item.work_type || existing.wfh_type;
             existing.duty_type = item.duty_type || existing.duty_type;
             existing.wfh_time = item.record_time || existing.wfh_time;
@@ -129,6 +128,7 @@ function buildUnifiedRecords(wfhList, scanList) {
 
         if (!map.has(key)) {
             map.set(key, {
+                id: item.id || '-',
                 department: item.scan_group || '-',
                 fullname: item.fullname || '-',
                 date: item.scan_date || '-',
@@ -155,8 +155,9 @@ function buildUnifiedRecords(wfhList, scanList) {
     return Array.from(map.values()).map(row => {
         let statusBadge = '';
         let statusText = '';
-        const hasPunchTime = (row.scan_in !== '-' || row.scan_out !== '-');
-        const noteLower = String(row.scan_note || '').trim();
+        const hasPunchTime = (row.scan_in !== '-' && row.scan_in !== '---') || (row.scan_out !== '-' && row.scan_out !== '---');
+        const noteText = String(row.scan_note || '').trim();
+        const isGray = !hasPunchTime && !row.hasWfh && noteText !== '-' && (noteText.includes('นอกสำนักงาน') || noteText.includes('ราชการ'));
 
         if (hasPunchTime && row.hasWfh) {
             statusBadge = '<span class="badge bg-warning text-dark">สแกนนิ้ว + แจ้ง WFH/ราชการ</span>';
@@ -164,28 +165,58 @@ function buildUnifiedRecords(wfhList, scanList) {
         } else if (hasPunchTime) {
             statusBadge = '<span class="badge bg-success">เข้าสำนักงาน (สแกนนิ้ว)</span>';
             statusText = 'เข้าสำนักงาน (สแกนนิ้ว)';
+        } else if (isGray) {
+            statusBadge = `<span class="badge bg-secondary">${escapeHtml(noteText)}</span>`;
+            statusText = noteText;
         } else if (row.hasWfh) {
             statusBadge = '<span class="badge bg-primary">ปฏิบัติงาน WFH / ไปราชการ</span>';
             statusText = 'ปฏิบัติงาน WFH / ไปราชการ';
-        } else if (noteLower !== '-' && noteLower.includes('ลา')) {
-            statusBadge = `<span class="badge bg-info text-dark">${escapeHtml(noteLower)}</span>`;
-            statusText = noteLower;
-        } else if (noteLower !== '-' && (noteLower.includes('ราชการ') || noteLower.includes('นอกสำนักงาน'))) {
-            statusBadge = `<span class="badge bg-secondary">${escapeHtml(noteLower)}</span>`;
-            statusText = noteLower;
-        } else if (noteLower !== '-') {
-            statusBadge = `<span class="badge bg-danger">${escapeHtml(noteLower)}</span>`;
-            statusText = noteLower;
+        } else if (noteText !== '-' && noteText.includes('ลา')) {
+            statusBadge = `<span class="badge bg-info text-dark">${escapeHtml(noteText)}</span>`;
+            statusText = noteText;
+        } else if (noteText !== '-') {
+            statusBadge = `<span class="badge bg-danger">${escapeHtml(noteText)}</span>`;
+            statusText = noteText;
         } else {
             statusBadge = '<span class="badge bg-light text-dark border">ไม่พบข้อมูลเวลา</span>';
             statusText = 'ไม่พบข้อมูลเวลา';
         }
 
-        return { ...row, statusBadge, statusText };
+        return { ...row, statusBadge, statusText, isGray };
     });
 }
 
+function getCombinedWfhAndGrayRecords() {
+    const fromWfh = wfhRecords.map(r => ({
+        id: r.id || '-',
+        department: r.department || '-',
+        fullname: r.fullname || '-',
+        work_type: r.work_type || '-',
+        duty_type: r.duty_type || '-',
+        record_date: r.record_date || '-',
+        record_time: r.record_time || '-',
+        source_type: 'WFH'
+    }));
+
+    const fromGray = unifiedRecords
+        .filter(r => r.isGray)
+        .map(r => ({
+            id: r.id || '-',
+            department: r.department || '-',
+            fullname: r.fullname || '-',
+            work_type: r.wfh_type !== '-' ? r.wfh_type : 'มีคำสั่ง Work From Home แต่ไปปฏิบัติราชการทั้งในและนอกสำนักงาน',
+            duty_type: r.duty_type !== '-' ? r.duty_type : (r.scan_note !== '-' ? r.scan_note : 'ประชุม / อบรม / เดินทางไปราชการ (นอกสำนักงาน)'),
+            record_date: r.date || '-',
+            record_time: r.wfh_time || '-',
+            source_type: 'GRAY_OUT_OF_OFFICE'
+        }));
+
+    return [...fromWfh, ...fromGray];
+}
+
 function updateSummaryCards() {
+    const combinedWfhCount = getCombinedWfhAndGrayRecords().length;
+
     const allDepts = new Set([
         ...wfhRecords.map(r => (r.department || '').trim()),
         ...scanRecords.map(r => (r.scan_group || '').trim())
@@ -196,7 +227,7 @@ function updateSummaryCards() {
         ...scanRecords.map(r => normalizePersonName(r.fullname))
     ].filter(Boolean));
 
-    document.getElementById('statWfhCount').textContent = wfhRecords.length.toLocaleString('th-TH');
+    document.getElementById('statWfhCount').textContent = combinedWfhCount.toLocaleString('th-TH');
     document.getElementById('statScanCount').textContent = scanRecords.length.toLocaleString('th-TH');
     document.getElementById('statDeptCount').textContent = allDepts.size.toLocaleString('th-TH');
     document.getElementById('statStaffCount').textContent = allPeople.size.toLocaleString('th-TH');
@@ -243,8 +274,7 @@ function renderActiveView() {
                 <th>วันที่</th>
                 <th>สถานะ</th>
                 <th>สแกนเข้า - ออก</th>
-                <th>หมายเหตุสแกนนิ้ว</th>
-                <th class="pe-3">รูปแบบ WFH / ราชการ</th>
+                <th class="pe-3">หมายเหตุสแกนนิ้ว</th>
             </tr>
         `;
 
@@ -258,7 +288,7 @@ function renderActiveView() {
         badgeEl.textContent = `${filtered.length.toLocaleString('th-TH')} รายการ`;
 
         if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>';
             return;
         }
 
@@ -270,8 +300,7 @@ function renderActiveView() {
                 <td>${escapeHtml(r.date)}</td>
                 <td>${r.statusBadge}</td>
                 <td class="fw-semibold text-success">${escapeHtml(r.scan_in)} - ${escapeHtml(r.scan_out)}</td>
-                <td>${escapeHtml(r.scan_note)}</td>
-                <td class="pe-3">${escapeHtml(r.wfh_type)} ${r.duty_type !== '-' ? `<div class="text-muted">${escapeHtml(r.duty_type)}</div>` : ''}</td>
+                <td class="pe-3">${escapeHtml(r.scan_note)}</td>
             </tr>
         `).join('');
 
@@ -290,7 +319,8 @@ function renderActiveView() {
             </tr>
         `;
 
-        const filtered = wfhRecords.filter(r => {
+        const combinedList = getCombinedWfhAndGrayRecords();
+        const filtered = combinedList.filter(r => {
             const matchName = !keyword || String(r.fullname || '').toLowerCase().includes(keyword) || String(r.id || '').toLowerCase().includes(keyword);
             const matchDept = !dept || String(r.department || '').trim() === dept;
             return matchName && matchDept && matchesDate(r.record_date, normalizeDateKey(r.record_date));
@@ -400,7 +430,7 @@ function fetchGasJsonp(url) {
 async function loadAllDashboardData() {
     const tbody = document.getElementById('recordsTableBody');
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">กำลังดึงข้อมูลจากฐานข้อมูล...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">กำลังดึงข้อมูลจากฐานข้อมูล...</td></tr>';
     }
 
     try {
@@ -440,7 +470,7 @@ async function loadAllDashboardData() {
         renderActiveView();
     } catch (err) {
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-danger">เกิดข้อผิดพลาด: ${escapeHtml(err.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-danger">เกิดข้อผิดพลาด: ${escapeHtml(err.message)}</td></tr>`;
         }
     }
 }
@@ -456,7 +486,7 @@ function exportCurrentTabToCsv() {
         return;
     }
 
-    const keys = Object.keys(currentVisibleRows[0]).filter(k => !['statusBadge', 'hasWfh', 'hasScan', 'dateKey'].includes(k));
+    const keys = Object.keys(currentVisibleRows[0]).filter(k => !['statusBadge', 'hasWfh', 'hasScan', 'dateKey', 'isGray'].includes(k));
     const csvLines = [
         keys.join(','),
         ...currentVisibleRows.map(row => keys.map(k => `"${String(row[k] || '').replace(/"/g, '""')}"`).join(','))
