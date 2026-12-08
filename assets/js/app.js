@@ -1,6 +1,5 @@
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5d-ueU4VKS2vdGv_ynf25F7lQoxP1QbFOXy7cFivYlQEDrAmywiw_jAc9PMphb10T/exec';
-const ADMIN_BACKEND_URL = 'https://docs.google.com/spreadsheets/d/';
-
+const ADMIN_BACKEND_URL = 'https://docs.google.com/spreadsheets/d/1Afzw_VLVZu8d4s32S86LIC2CIguu6ebgvhdAvFj2u98/edit?gid=422064014#gid=422064014';
 const DEPARTMENTS = [
     'กลุ่มบริหารทั่วไป',
     'กลุ่มพัฒนาองค์กร',
