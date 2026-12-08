@@ -1,5 +1,5 @@
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw5d-ueU4VKS2vdGv_ynf25F7lQoxP1QbFOXy7cFivYlQEDrAmywiw_jAc9PMphb10T/exec';
-const ADMIN_BACKEND_URL = 'https://docs.google.com/spreadsheets/d/1Afzw_VLVZu8d4s32S86LIC2CIguu6ebgvhdAvFj2u98/edit?gid=422064014#gid=422064014';
+const ADMIN_BACKEND_URL = 'admin.html';
 const DEPARTMENTS = [
     'กลุ่มบริหารทั่วไป',
     'กลุ่มพัฒนาองค์กร',
@@ -189,19 +189,10 @@ function initFloatingAdminButton() {
     const adminBtn = document.getElementById('floatingAdminBtn');
     if (!adminBtn) return;
 
+    adminBtn.href = ADMIN_BACKEND_URL;
     adminBtn.addEventListener('click', (event) => {
         event.preventDefault();
-        if (!ADMIN_BACKEND_URL || ADMIN_BACKEND_URL === 'https://docs.google.com/spreadsheets/d/') {
-            Swal.fire({
-                icon: 'info',
-                title: 'ยังไม่ได้ตั้งค่าลิงก์หลังบ้าน',
-                text: 'กรุณาระบุลิงก์หลังบ้านในตัวแปร ADMIN_BACKEND_URL ที่ไฟล์ assets/js/app.js',
-                confirmButtonText: 'ตกลง',
-                confirmButtonColor: '#0f294a'
-            });
-            return;
-        }
-        window.open(ADMIN_BACKEND_URL, '_blank', 'noopener,noreferrer');
+        window.location.href = ADMIN_BACKEND_URL;
     });
 }
 
