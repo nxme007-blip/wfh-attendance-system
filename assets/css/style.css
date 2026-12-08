@@ -167,6 +167,14 @@ body {
     box-shadow: 0 4px 12px rgba(15, 41, 74, 0.08);
 }
 
+.duty-type-card {
+    justify-content: flex-start;
+}
+
+.duty-type-card .check-indicator {
+    margin-left: 0;
+}
+
 .icon-box {
     width: 42px;
     height: 42px;
