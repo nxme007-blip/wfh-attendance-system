@@ -1,4 +1,4 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzQgsA5UW5SpkDTFbhJ9zxFPFQE65TtpR-oxZER8ccAJgrbEdSRbR097fVVb6vmHVz6/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwSaPIcqsXNndWxplKOhUo3mkOEDtREpfKwL1H-sihIFQUoK_-C_rmGY9TTXhnFIPNB/exec';
 const GOOGLE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Afzw_VLVZu8d4s32S86LIC2CIguu6ebgvhdAvFj2u98/edit?gid=422064014#gid=422064014';
 
 let wfhRecords = [];
@@ -359,6 +359,44 @@ function renderActiveView() {
     }
 }
 
+function fetchGasJsonp(url) {
+    return new Promise((resolve, reject) => {
+        const callbackName = 'gasCallback_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+        const script = document.createElement('script');
+        const separator = url.includes('?') ? '&' : '?';
+
+        const cleanup = () => {
+            if (window[callbackName]) {
+                delete window[callbackName];
+            }
+            if (script && script.parentNode) {
+                script.parentNode.removeChild(script);
+            }
+        };
+
+        const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error('หมดเวลาการเชื่อมต่อกับ Google Apps Script'));
+        }, 15000);
+
+        window[callbackName] = (payload) => {
+            clearTimeout(timer);
+            cleanup();
+            resolve(payload);
+        };
+
+        script.src = `${url}${separator}callback=${encodeURIComponent(callbackName)}`;
+        script.async = true;
+        script.onerror = () => {
+            clearTimeout(timer);
+            cleanup();
+            reject(new Error('ไม่สามารถโหลดสคริปต์จาก Google Apps Script ได้'));
+        };
+
+        document.body.appendChild(script);
+    });
+}
+
 async function loadAllDashboardData() {
     const tbody = document.getElementById('recordsTableBody');
     if (tbody) {
@@ -366,15 +404,36 @@ async function loadAllDashboardData() {
     }
 
     try {
-        const res = await fetch(`${GAS_WEB_APP_URL}?action=getAllData`);
-        const data = await res.json();
+        const endpoint = `${GAS_WEB_APP_URL}?action=getAllData`;
+        let data;
+
+        try {
+            const res = await fetch(endpoint);
+            data = await res.json();
+        } catch (fetchErr) {
+            data = await fetchGasJsonp(endpoint);
+        }
 
         if (!data || data.status !== 'success') {
             throw new Error(data && data.message ? data.message : 'ไม่สามารถดึงข้อมูลได้');
         }
 
-        wfhRecords = Array.isArray(data.records) ? data.records : [];
-        scanRecords = Array.isArray(data.scanRecords) ? data.scanRecords : [];
+        const rawWfh = Array.isArray(data.records)
+            ? data.records
+            : Array.isArray(data.wfh)
+                ? data.wfh
+                : Array.isArray(data.data)
+                    ? data.data
+                    : [];
+
+        const rawScan = Array.isArray(data.scanRecords)
+            ? data.scanRecords
+            : Array.isArray(data.fingerScan)
+                ? data.fingerScan
+                : [];
+
+        wfhRecords = rawWfh;
+        scanRecords = rawScan;
         unifiedRecords = buildUnifiedRecords(wfhRecords, scanRecords);
 
         updateSummaryCards();
