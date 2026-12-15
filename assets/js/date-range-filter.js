@@ -39,7 +39,6 @@
             if (y > 2400) y -= 543;
             const p1 = parseInt(slashMatch[1], 10);
             const p2 = parseInt(slashMatch[2], 10);
-            // รองรับทั้ง dd/mm/yyyy และ mm/dd/yyyy
             if (p1 > 12) {
                 return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
             }
@@ -85,7 +84,7 @@
     function isDateInSelectedRange(displayDate, dateKey) {
         if (!startDateIso && !endDateIso) return true;
 
-        let targetIso = parseDateToIso(displayDate) || parseDateToIso(dateKey);
+        const targetIso = parseDateToIso(displayDate) || parseDateToIso(dateKey);
         if (!targetIso) return false;
 
         let minIso = startDateIso || endDateIso;
@@ -104,11 +103,6 @@
         const badgeEl = document.getElementById('tableCountBadge');
         if (!tbody) return;
 
-        // กรองแถวในตาราง Dashboard ที่แสดงอยู่ตามช่วงวันที่
-        if (Array.isArray(window.currentVisibleRows) && typeof window.renderActiveView === 'function') {
-            // ถ้ามีข้อมูลต้นฉบับให้กรองจากแถวปัจจุบัน
-        }
-
         const rows = Array.from(tbody.querySelectorAll('tr'));
         if (!rows.length) return;
 
@@ -116,7 +110,6 @@
         rows.forEach((tr) => {
             if (tr.children.length <= 1) return;
             const cells = Array.from(tr.children).map((td) => (td.textContent || '').trim());
-            // ค้นหาข้อความที่คล้ายวันที่ในแถว
             const dateCell = cells.find((txt) =>
                 /\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)/.test(txt) ||
                 /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(txt) ||
@@ -139,37 +132,50 @@
         }
     }
 
+    function adjustFilterGridProportions(dateCol) {
+        const rowEl = dateCol ? dateCol.closest('.row') : null;
+        if (!rowEl) return;
+
+        const cols = Array.from(rowEl.children).filter((el) => el.classList && el.classList.contains('col-md-2') || el.classList.contains('col-md-3') || el.classList.contains('col-md-4') || el.classList.contains('col-md-5') || el.classList.contains('col-md-6'));
+        if (cols.length === 3) {
+            cols[0].className = 'col-12 col-lg-4';
+            cols[1].className = 'col-12 col-lg-3';
+            cols[2].className = 'col-12 col-lg-5';
+        }
+    }
+
     function upgradeDateFieldToRange() {
         const origDateInput = document.getElementById('filterDate');
         if (!origDateInput || origDateInput.dataset.rangeUpgraded === '1') return;
         origDateInput.dataset.rangeUpgraded = '1';
 
-        const parentCol = origDateInput.closest('.col-md-2, .col-md-3, .col-md-4, .col-sm-6, .col-12') || origDateInput.parentElement;
+        const parentCol = origDateInput.closest('[class*="col-"]') || origDateInput.parentElement;
+        adjustFilterGridProportions(parentCol);
 
-        // ซ่อน input เดิมไว้เป็นตัวกลางเก็บค่าช่วงวันที่
+        const labelEl = parentCol ? parentCol.querySelector('label') : null;
+        if (labelEl) {
+            labelEl.textContent = 'ช่วงวันที่ (ตั้งแต่วันที่ - ถึงวันที่)';
+        }
+
         origDateInput.type = 'text';
         origDateInput.style.display = 'none';
 
         const rangeBox = document.createElement('div');
         rangeBox.id = 'dateRangePickerWrapper';
-        rangeBox.className = 'd-flex flex-column gap-1';
+        rangeBox.className = 'w-100';
         rangeBox.innerHTML = `
-            <div class="d-flex align-items-center gap-1">
-                <input type="date" id="rangeStartDate" class="form-control form-control-sm" title="ตั้งแต่วันที่">
-                <span class="text-muted small px-1">ถึง</span>
-                <input type="date" id="rangeEndDate" class="form-control form-control-sm" title="ถึงวันที่">
-                <button type="button" id="btnClearDateRange" class="btn btn-sm btn-outline-secondary" title="ล้างช่วงวันที่">
+            <div class="d-flex align-items-center gap-2 flex-nowrap">
+                <input type="date" id="rangeStartDate" class="form-control" style="min-width: 0; flex: 1 1 0;" title="ตั้งแต่วันที่">
+                <span class="text-muted small fw-semibold flex-shrink-0">ถึง</span>
+                <input type="date" id="rangeEndDate" class="form-control" style="min-width: 0; flex: 1 1 0;" title="ถึงวันที่">
+                <button type="button" id="btnClearDateRange" class="btn btn-outline-secondary flex-shrink-0 px-2" title="ล้างช่วงวันที่">
                     <i class="bi bi-x-lg"></i>×
                 </button>
             </div>
-            <div id="rangeSummaryBadge" class="small text-primary fw-semibold" style="min-height: 18px;"></div>
+            <div id="rangeSummaryBadge" class="small text-primary fw-semibold mt-1" style="min-height: 18px;"></div>
         `;
 
         origDateInput.parentNode.insertBefore(rangeBox, origDateInput.nextSibling);
-        if (parentCol && parentCol.classList.contains('col-md-2')) {
-            parentCol.classList.remove('col-md-2');
-            parentCol.classList.add('col-md-4');
-        }
 
         const startEl = document.getElementById('rangeStartDate');
         const endEl = document.getElementById('rangeEndDate');
@@ -186,7 +192,7 @@
             }
 
             const textSummary = formatRangeSummary(startDateIso, endDateIso);
-            summaryEl.textContent = textSummary ? `เลือกช่วง: ${textSummary}` : '';
+            summaryEl.textContent = textSummary ? `ช่วงที่เลือก: ${textSummary}` : '';
 
             origDateInput.value = textSummary;
             origDateInput.dispatchEvent(new Event('input', { bubbles: true }));
