@@ -1,593 +1,475 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzQgsA5UW5SpkDTFbhJ9zxFPFQE65TtpR-oxZER8ccAJgrbEdSRbR097fVVb6vmHVz6/exec';
-const GOOGLE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Afzw_VLVZu8d4s32S86LIC2CIguu6ebgvhdAvFj2u98/edit?gid=422064014#gid=422064014';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwSaPIcqsXNndWxplKOhUo3mkOEDtREpfKwL1H-sihIFQUoK_-C_rmGY9TTXhnFIPNB/exec';
 
+const DEPARTMENT_STAFF_DIRECTORY = {
+    'กลุ่มบริหารทั่วไป': [
+        'นางนงเยาว์ ปานพิม',
+        'นางสาวศิริพร กวินธัญสิริ',
+        'นายโกสินทร์ แสงแก้ว',
+        'นางสาวนภสวรรณ มากบุญ',
+        'นางภัททิรา กุวะลัย',
+        'นางชัญญานุช ข่วงบุญ',
+        'นายภาคภูมิ สิทธิชุม',
+        'นางสาวแพรพลอย พุฒิรัชตพิศุทธิ์',
+        'นางยุภาพร จันทรัตน์',
+        'นายศุภกร เรืองจรัส',
+        'นางสาวปิยะวรรณ รินอินทร์',
+        'นางสาวมาริษา พูลเกิด',
+        'นางอษาวดี หงษ์ไกร',
+        'นางสาวอรอุมา นนท์สุข',
+        'นางสาววาทินี เพ็งเที่ยง',
+        'นางสาวสุจิตรา อยู่เกษม',
+        'นางสาวดาราวรรณ อาษารบ',
+        'นางสาวพัชรี อนุตรพงศ์',
+        'นางสาวพรทิพย์ ท้วมนิ่ม',
+        'นางสาวพิชญาภา วงวิภาค',
+        'นางสาวพิชญ์ธิดา ไกรนิตย์',
+        'นายนพพร ตระเตี้ย',
+        'นายชัชพงศ์ สาลี',
+        'นายธนกฤต สมพงษ์',
+        'นายพันธ์ศักดิ์ คุ้มคำ',
+        'นายกษินัย เจริญกิจ',
+        'นางทัศนี ธนบัตร',
+        'นายจุลจักร์ จันดาห์',
+        'นางปริณดา จันดาห์',
+        'นางสาวสุปราณี อำวิถี',
+        'นางสาวสุปราณี สุขดารา',
+        'นางสาวปัทมา ฟักสุข',
+        'นายสมชาย นิยมเดช'
+    ],
+    'กลุ่มพัฒนาองค์กร': [
+        'นายนิธิรุจน์ เพ็ชร์สินเดชากุล',
+        'นางสาวอมรรัตน์ กล่ำทัพ',
+        'นางพิมพ์พิชชา ขันตี',
+        'นางสาวณฐิฏิษา พัดดำ',
+        'นางสาวรัชภร มั่นมานะเสรี',
+        'นางสาวนิชาภา จูเจี่ย',
+        'นางสาวนิภาวรรณ ตาวรรณา',
+        'นางสาวธนิดา วงศ์ขจรเดช',
+        'นายอธิพันธุ์ วิไลลักษณ์',
+        'นางสาวสุรัตนา สหัสพันธ์',
+        'นางสาวณัฏฐานันทน์ ทองใบ',
+        'นางสาววิลาวัณย์ เพิ่มผล',
+        'นางสาวกุลิสรา ทองคำพูล'
+    ],
+    'กลุ่มยุทธศาสตร์และแผนงาน': [
+        'นางอมรรัตน์ อภัยเทศพานิช',
+        'นายศราวุฒิ ทั้งนาค',
+        'นางสาวพณิดา นาถนอม',
+        'นางสาววศินี โตสำราญ',
+        'ว่าที่ร้อยตรีกิติคุณ ไชยสาร',
+        'นางสาวพรณิชา ป้อมคำ',
+        'นายพงศธร กันณะ',
+        'นางสาวสโรชา เพ็ญเขตกิจ',
+        'ว่าที่ร้อยตรีกฤษณศักดิ์ มาสูตร',
+        'นายทรงพล ชมภูพู่',
+        'นายเทพฤทธิ์ จันทร์สาคร',
+        'นางสาวฝนทิพย์ รุ่งเรื่องเกษตร'
+    ],
+    'กลุ่มพัฒนานวัตกรรมและวิจัย': [
+        'นายรัชตาณ จันทรตัน',
+        'นางสาวฐิติภัทร จันเกษม',
+        'นางสาวนิชาภา เสนามาตย์',
+        'นายธณัฐ ฝั้นชมภู',
+        'นายสุพัฒน์ คงฟัก',
+        'นางสาวกุลชา กุณาฝั้น'
+    ],
+    'กลุ่มสื่อสารความเสี่ยงโรคและภัยสุขภาพ': [
+        'นายสันติ เกิดทองทวี',
+        'นายอานุวัฒ ราณรงค์',
+        'นายบัญชา สามารถ',
+        'นางสาวนิศามณี รอดแก้ว',
+        'นางสาวธัญญลักษณ์ โสระฎา',
+        'นางสาวปณิชกานต์ บุญรมย์',
+        'นางสาวสุวรรณา เขื่อนคำ',
+        'นายศรัณย์ น้อยเมือง',
+        'นายวัฒนา แข็งทน',
+        'นายประกาศิต พิมพ์พันธุ์ดี'
+    ],
+    'กลุ่มระบาดวิทยาและตอบโต้ภาวะฉุกเฉินทางสาธารณสุข': [
+        'นางสาวอุทัยพร อัครานุภาพพงศ์',
+        'นางสาวสุธิดา แก้วทา',
+        'นางสาวพรชนก กลิ่นบุญ',
+        'นายนพปฎล เสียงเพราะ',
+        'นางสาวนภารัตน์ บุญมีจ้อย',
+        'นายเด่นชัย กวยทอง',
+        'นางสาวโสภิตตรา สมหารวงค์',
+        'นายภัทรวิช โชคดีพงษ์',
+        'นางสาวศนิษตา วิจิตร'
+    ],
+    'กลุ่มโรคติดต่อ': [
+        'นางสาวปณิษรา จันทรวิมูล',
+        'นางสาวภาวิณีย์ บุญศรี',
+        'นางสาวอ้อยทิพย์ ยาโสภา',
+        'นางสาวกนกวรรณ คติธรรมบัญชา',
+        'นางสาวมิ่งกมล พาจันทร์ดี',
+        'นายพันศักดิ์ พาโทน'
+    ],
+    'กลุ่มโรคติดต่อเรื้อรัง': [
+        'นางสาวธนกรณ์ พรหมมูล',
+        'นางสาวพนิดา ประทุมวัน',
+        'นางสาวศรัญญา สุขอ่ำ',
+        'นางสาวจุฑามาศ เจียมเจือจันทร์',
+        'นางสาวเกวลิน มีสิงห์',
+        'นางสาวบุษบง แก้วดวงเล็ก',
+        'นายพันธวัชร นุ่มเหลือ'
+    ],
+    'กลุ่มโรคไม่ติดต่อ': [
+        'นางสาวศิริพัทธ์ มัมวาล',
+        'นางสาวกาญจนา เอี่ยมอักษร',
+        'นางสาวศิริกร ธงชาย',
+        'นายวัชรา จันทร์กระจ่าง',
+        'นายทวีศักดิ์ มีสวัสดิ์',
+        'นางสาวธิดารัตน์ งอมสันเทียะ',
+        'นางสาวศิรินทิพย์ ศาสัตชวาลวงศ์',
+        'นางสาววิภาวดี ขจีรัมย์',
+        'นางสาวสุพัตรา ช้างทอง',
+        'นางสาวพยุดา เป้าศาสตร์'
+    ],
+    'กลุ่มโรคจากการประกอบอาชีพและสิ่งแวดล้อม': [
+        'นางสาวนันท์นภัส ปทุมมาศ',
+        'นางวันวิสา ประทุม',
+        'นางสาวภัศราภรณ์ ฤกษ์สุขสมบัติ',
+        'นางสาวอรัญญา สมานกุล',
+        'นางสาวกนิษฐรินทร์ จินาจันทร์',
+        'นางสาวสุทธิดา ชัยเรืองเดช',
+        'นางสาวนันท์นภัส ขันแก้ว'
+    ],
+    'กลุ่มโรคติดต่อนำโดยแมลง': [
+        'นางสาวกิตติยาภรณ์ ธรรมาธร',
+        'นางสาวณัฐธญา วิไลวรรณ',
+        'นางสาวหนึ่งฤทัย ใจเมือง',
+        'นางสาวนาถยา สันทัด',
+        'นายธรกร ปานสมบัติ',
+        'นางสาวสุภาพร ยั่งมงคล',
+        'นางสาวภัณฑิญา นิลแนม',
+        'นางสาวอังสุมา ลิริโรจน์กาญจน',
+        'นางสาวอจลญา อ้อมวลีรักษ'
+    ],
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.1 จังหวัดกำแพงเพชร': [
+        'นางกิตติมา มหานิยม',
+        'นายสามารถ เฮียงสุข',
+        'นางกรรณิการ์ บุญช่วย',
+        'นางเรืองสิริ สุประกอบ',
+        'นายมานพ ดาราน้อย',
+        'นายขวัญพงศ์ สังจิโสภิต',
+        'นายมาโนช ขัดแก้ว',
+        'นายณัฐพร จำปาเกตุ',
+        'นายมานัส ดาราน้อย',
+        'นางจิรวรรณ ประสิทธิ์เขตกิจ'
+    ],
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.2 จังหวัดนครสวรรค์': [
+        'พ.อ.อ.พิษณุพล ครองสุวรรณ์',
+        'นายรุ่งโรจน์ อินทะเล',
+        'นายเกรียงไกร เข็มทอง',
+        'นายสุมิตร ทิศสุวรรณ์',
+        'นายบรรจบ พุทธรัตน์',
+        'นายอานนท์ นวนิ่ม',
+        'นางสาวณัฐกาญจน์ สุขขี',
+        'นายสวัสดิ์ มีเผ่า'
+    ]
+};
 
-let wfhRecords = [];
-let scanRecords = [];
-let unifiedRecords = [];
-let activeTab = 'unified';
-let currentVisibleRows = [];
+const TARGET_DEPARTMENTS = Object.keys(DEPARTMENT_STAFF_DIRECTORY);
 
+// อ้างอิงเวลาเซิร์ฟเวอร์ผ่านส่วนต่าง (serverTime - clientTime) เพื่อกันเครื่องผู้ใช้วันที่/เวลาเพี้ยน
+let serverClockOffsetMs = 0;
 
-function escapeHtml(str) {
-    return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+function getServerNowDate() {
+    return new Date(Date.now() + serverClockOffsetMs);
 }
 
-
-function normalizePersonName(name) {
-    return String(name || '')
-        .replace(/^(ว่าที่ร้อยตรี|ว่าที่\s*ร\.ต\.|ดร\.|นพ\.|พญ\.|นาย|นางสาว|นาง|น\.ส\.)\s*/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+function formatThaiDate(dateObj = getServerNowDate()) {
+    return new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    }).format(dateObj);
 }
 
-
-function normalizeDateKey(dateStr) {
-    const raw = String(dateStr || '').trim();
-    if (!raw || raw === '-') return '';
-
-
-    const dmyMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (dmyMatch) {
-        const day = dmyMatch[1].padStart(2, '0');
-        const month = dmyMatch[2].padStart(2, '0');
-        let year = parseInt(dmyMatch[3], 10);
-        if (year > 2400) year -= 543;
-        return `${year}-${month}-${day}`;
-    }
-
-
-    const thaiMonths = {
-        'มกราคม': '01', 'ม.ค.': '01',
-        'กุมภาพันธ์': '02', 'ก.พ.': '02',
-        'มีนาคม': '03', 'มี.ค.': '03',
-        'เมษายน': '04', 'เม.ย.': '04',
-        'พฤษภาคม': '05', 'พ.ค.': '05',
-        'มิถุนายน': '06', 'มิ.ย.': '06',
-        'กรกฎาคม': '07', 'ก.ค.': '07',
-        'สิงหาคม': '08', 'ส.ค.': '08',
-        'กันยายน': '09', 'ก.ย.': '09',
-        'ตุลาคม': '10', 'ต.ค.': '10',
-        'พฤศจิกายน': '11', 'พ.ย.': '11',
-        'ธันวาคม': '12', 'ธ.ค.': '12'
-    };
-
-
-    const parts = raw.split(/\s+/);
-    if (parts.length >= 3 && thaiMonths[parts[1]]) {
-        const day = String(parts[0]).padStart(2, '0');
-        const month = thaiMonths[parts[1]];
-        let year = parseInt(parts[2], 10);
-        if (year > 2400) year -= 543;
-        return `${year}-${month}-${day}`;
-    }
-
-
-    return raw.toLowerCase();
+function formatThaiTime(dateObj = getServerNowDate()) {
+    return new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    }).format(dateObj) + ' น.';
 }
 
+function updateLiveClockDisplay() {
+    const now = getServerNowDate();
+    const dateStr = formatThaiDate(now);
+    const timeStr = formatThaiTime(now);
 
-function cleanTimeValue(val) {
-    const t = String(val || '').trim();
-    if (!t || t.toLowerCase() === 'nan' || t === 'undefined' || t === 'null') {
-        return '-';
-    }
-    return t;
+    const dateEl = document.getElementById('currentDateDisplay') || document.getElementById('liveDateText');
+    const timeEl = document.getElementById('currentTimeDisplay') || document.getElementById('liveTimeText');
+    const combinedEl = document.getElementById('currentDateTimeDisplay') || document.getElementById('liveDateTime');
+
+    if (dateEl) dateEl.textContent = dateStr;
+    if (timeEl) timeEl.textContent = timeStr;
+    if (combinedEl) combinedEl.textContent = `${dateStr} เวลา ${timeStr}`;
+
+    const hiddenDateInput = document.getElementById('recordDate') || document.getElementById('record_date');
+    const hiddenTimeInput = document.getElementById('recordTime') || document.getElementById('record_time');
+    if (hiddenDateInput && !hiddenDateInput.value) hiddenDateInput.value = dateStr;
+    if (hiddenTimeInput) hiddenTimeInput.value = timeStr;
 }
 
-
-function initPageBasics() {
-    const sheetBtn = document.getElementById('btnOpenSheet');
-    if (sheetBtn) sheetBtn.href = GOOGLE_SHEET_URL;
-
-
-    const footerYear = document.getElementById('footerYear');
-    if (footerYear) {
-        footerYear.textContent = new Intl.DateTimeFormat('th-TH', {
-            timeZone: 'Asia/Bangkok',
-            year: 'numeric'
-        }).format(new Date());
-    }
-}
-
-
-function buildUnifiedRecords(wfhList, scanList) {
-    const map = new Map();
-
-
-    wfhList.forEach(item => {
-        const cleanName = normalizePersonName(item.fullname);
-        const dateKey = normalizeDateKey(item.record_date);
-        const key = `${cleanName}||${dateKey}`;
-
-
-        if (!map.has(key)) {
-            map.set(key, {
-                id: item.id || '-',
-                department: item.department || '-',
-                fullname: item.fullname || '-',
-                date: item.record_date || '-',
-                dateKey: dateKey,
-                wfh_type: item.work_type || '-',
-                duty_type: item.duty_type || '-',
-                wfh_time: item.record_time || '-',
-                scan_in: '-',
-                scan_out: '-',
-                scan_note: '-',
-                hasWfh: true,
-                hasScan: false
-            });
-        } else {
-            const existing = map.get(key);
-            existing.id = item.id || existing.id;
-            existing.wfh_type = item.work_type || existing.wfh_type;
-            existing.duty_type = item.duty_type || existing.duty_type;
-            existing.wfh_time = item.record_time || existing.wfh_time;
-            existing.hasWfh = true;
+async function syncServerTimeFromEndpoint() {
+    try {
+        const res = await fetch(`${GAS_WEB_APP_URL}?action=ping&t=${Date.now()}`, { cache: 'no-store' });
+        const headerDate = res.headers.get('Date');
+        if (headerDate) {
+            const parsedServerMs = Date.parse(headerDate);
+            if (!Number.isNaN(parsedServerMs)) {
+                serverClockOffsetMs = parsedServerMs - Date.now();
+            }
         }
-    });
-
-
-    scanList.forEach(item => {
-        const cleanName = normalizePersonName(item.fullname);
-        const dateKey = normalizeDateKey(item.scan_date);
-        const key = `${cleanName}||${dateKey}`;
-        const timeIn = cleanTimeValue(item.time_in);
-        const timeOut = cleanTimeValue(item.time_out);
-        const note = cleanTimeValue(item.note);
-
-
-        if (!map.has(key)) {
-            map.set(key, {
-                id: item.id || '-',
-                department: item.scan_group || '-',
-                fullname: item.fullname || '-',
-                date: item.scan_date || '-',
-                dateKey: dateKey,
-                wfh_type: '-',
-                duty_type: '-',
-                wfh_time: '-',
-                scan_in: timeIn,
-                scan_out: timeOut,
-                scan_note: note,
-                hasWfh: false,
-                hasScan: true
-            });
-        } else {
-            const existing = map.get(key);
-            if (timeIn !== '-') existing.scan_in = timeIn;
-            if (timeOut !== '-') existing.scan_out = timeOut;
-            if (note !== '-') existing.scan_note = note;
-            if (existing.date === '-') existing.date = item.scan_date || '-';
-            existing.hasScan = true;
+        try {
+            const json = await res.json();
+            if (json && json.serverTime) {
+                const jsonMs = Date.parse(json.serverTime);
+                if (!Number.isNaN(jsonMs)) {
+                    serverClockOffsetMs = jsonMs - Date.now();
+                }
+            }
+        } catch (_) {
+            // ไม่ใช่ JSON ก็ใช้ HTTP Date header ได้เลย
         }
-    });
-
-
-    return Array.from(map.values()).map(row => {
-        let statusBadge = '';
-        let statusText = '';
-        const hasPunchTime = (row.scan_in !== '-' && row.scan_in !== '---') || (row.scan_out !== '-' && row.scan_out !== '---');
-        const noteText = String(row.scan_note || '').trim();
-        const isGray = !hasPunchTime && !row.hasWfh && noteText !== '-' && (noteText.includes('นอกสำนักงาน') || noteText.includes('ราชการ'));
-
-
-        if (hasPunchTime && row.hasWfh) {
-            statusBadge = '<span class="badge bg-warning text-dark">สแกนนิ้ว + แจ้ง WFH/ราชการ</span>';
-            statusText = 'สแกนนิ้ว + แจ้ง WFH/ราชการ';
-        } else if (hasPunchTime) {
-            statusBadge = '<span class="badge bg-success">เข้าสำนักงาน (สแกนนิ้ว)</span>';
-            statusText = 'เข้าสำนักงาน (สแกนนิ้ว)';
-        } else if (isGray) {
-            statusBadge = `<span class="badge bg-secondary">${escapeHtml(noteText)}</span>`;
-            statusText = noteText;
-        } else if (row.hasWfh) {
-            statusBadge = '<span class="badge bg-primary">ปฏิบัติงาน WFH / ไปราชการ</span>';
-            statusText = 'ปฏิบัติงาน WFH / ไปราชการ';
-        } else if (noteText !== '-' && noteText.includes('ลา')) {
-            statusBadge = `<span class="badge bg-info text-dark">${escapeHtml(noteText)}</span>`;
-            statusText = noteText;
-        } else if (noteText !== '-') {
-            statusBadge = `<span class="badge bg-danger">${escapeHtml(noteText)}</span>`;
-            statusText = noteText;
-        } else {
-            statusBadge = '<span class="badge bg-light text-dark border">ไม่พบข้อมูลเวลา</span>';
-            statusText = 'ไม่พบข้อมูลเวลา';
-        }
-
-
-        return { ...row, statusBadge, statusText, isGray };
-    });
+    } catch (_) {
+        // หากดึงเวลาเซิร์ฟเวอร์ไม่สำเร็จ ให้คงค่า offset เดิมไว้ไม่ขัดจังหวะการใช้งาน
+    } finally {
+        updateLiveClockDisplay();
+    }
 }
 
-
-function getCombinedWfhAndGrayRecords() {
-    const fromWfh = wfhRecords.map(r => ({
-        id: r.id || '-',
-        department: r.department || '-',
-        fullname: r.fullname || '-',
-        work_type: r.work_type || '-',
-        duty_type: r.duty_type || '-',
-        record_date: r.record_date || '-',
-        record_time: r.record_time || '-',
-        source_type: 'WFH'
-    }));
-
-
-    const fromGray = unifiedRecords
-        .filter(r => r.isGray)
-        .map(r => ({
-            id: r.id || '-',
-            department: r.department || '-',
-            fullname: r.fullname || '-',
-            work_type: r.wfh_type !== '-' ? r.wfh_type : 'มีคำสั่ง Work From Home แต่ไปปฏิบัติราชการทั้งในและนอกสำนักงาน',
-            duty_type: r.duty_type !== '-' ? r.duty_type : (r.scan_note !== '-' ? r.scan_note : 'ประชุม / อบรม / เดินทางไปราชการ (นอกสำนักงาน)'),
-            record_date: r.date || '-',
-            record_time: r.wfh_time || '-',
-            source_type: 'GRAY_OUT_OF_OFFICE'
-        }));
-
-
-    return [...fromWfh, ...fromGray];
+function getDepartmentSelectEl() {
+    return document.getElementById('department') ||
+        document.getElementById('deptSelect') ||
+        document.getElementById('groupName') ||
+        document.querySelector('select[name="department"]');
 }
 
+function getFullnameInputEl() {
+    return document.getElementById('fullname') ||
+        document.getElementById('staffName') ||
+        document.getElementById('employeeName') ||
+        document.querySelector('input[name="fullname"], select[name="fullname"]');
+}
 
-function updateSummaryCards() {
-    const combinedWfhCount = getCombinedWfhAndGrayRecords().length;
+function populateDepartmentDropdown() {
+    const deptSelect = getDepartmentSelectEl();
+    if (!deptSelect || deptSelect.tagName !== 'SELECT') return;
 
+    const currentValue = deptSelect.value;
+    deptSelect.innerHTML = '<option value="">-- เลือกกลุ่มงาน (13 กลุ่มงาน) --</option>';
 
-    const allDepts = new Set([
-        ...wfhRecords.map(r => (r.department || '').trim()),
-        ...scanRecords.map(r => (r.scan_group || '').trim())
-    ].filter(Boolean));
-
-
-    const allPeople = new Set([
-        ...wfhRecords.map(r => normalizePersonName(r.fullname)),
-        ...scanRecords.map(r => normalizePersonName(r.fullname))
-    ].filter(Boolean));
-
-
-    document.getElementById('statWfhCount').textContent = combinedWfhCount.toLocaleString('th-TH');
-    document.getElementById('statScanCount').textContent = scanRecords.length.toLocaleString('th-TH');
-    document.getElementById('statDeptCount').textContent = allDepts.size.toLocaleString('th-TH');
-    document.getElementById('statStaffCount').textContent = allPeople.size.toLocaleString('th-TH');
-
-
-    const select = document.getElementById('filterDepartment');
-    const currentVal = select.value;
-    select.innerHTML = '<option value="">-- ทุกกลุ่มงาน --</option>';
-    [...allDepts].sort().forEach(dept => {
+    TARGET_DEPARTMENTS.forEach(dept => {
         const opt = document.createElement('option');
         opt.value = dept;
         opt.textContent = dept;
-        if (dept === currentVal) opt.selected = true;
-        select.appendChild(opt);
+        if (dept === currentValue) opt.selected = true;
+        deptSelect.appendChild(opt);
     });
 }
 
+function populateStaffForDepartment(deptName) {
+    const nameEl = getFullnameInputEl();
+    if (!nameEl) return;
 
-function renderActiveView() {
-    const keyword = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
-    const dept = (document.getElementById('filterDepartment')?.value || '').trim();
-    const dateFilterRaw = (document.getElementById('filterDate')?.value || '').trim();
-    const dateFilterLower = dateFilterRaw.toLowerCase();
-    const dateFilterKey = normalizeDateKey(dateFilterRaw);
+    const members = DEPARTMENT_STAFF_DIRECTORY[deptName] || [];
 
+    // สร้าง datalist ช่วยแนะนำรายชื่อหากช่องเป็น input
+    let listId = 'staffNameSuggestions';
+    let datalist = document.getElementById(listId);
+    if (!datalist && nameEl.tagName === 'INPUT') {
+        datalist = document.createElement('datalist');
+        datalist.id = listId;
+        nameEl.setAttribute('list', listId);
+        nameEl.parentNode.appendChild(datalist);
+    }
 
-    const thead = document.getElementById('recordsTableHead');
-    const tbody = document.getElementById('recordsTableBody');
-    const titleEl = document.getElementById('tableTitle');
-    const badgeEl = document.getElementById('tableCountBadge');
+    if (datalist) {
+        datalist.innerHTML = members.map(m => `<option value="${m.replace(/"/g, '&quot;')}"></option>`).join('');
+    }
 
+    if (nameEl.tagName === 'SELECT') {
+        nameEl.innerHTML = '<option value="">-- เลือกชื่อ-สกุลบุคลากร --</option>';
+        members.forEach(person => {
+            const opt = document.createElement('option');
+            opt.value = person;
+            opt.textContent = person;
+            nameEl.appendChild(opt);
+        });
+    }
+}
 
-    const matchesDate = (displayDate, key) => {
-        if (!dateFilterRaw) return true;
-        const dLower = String(displayDate || '').toLowerCase();
-        if (dLower.includes(dateFilterLower)) return true;
-        if (dateFilterKey && key && key.includes(dateFilterKey)) return true;
-        return false;
+function getFieldValue(idsOrNames) {
+    for (const key of idsOrNames) {
+        const el = document.getElementById(key) || document.querySelector(`[name="${key}"]`);
+        if (el && typeof el.value === 'string') {
+            const trimmed = el.value.trim();
+            if (trimmed) return trimmed;
+        }
+    }
+    return '';
+}
+
+function collectFormPayload() {
+    const now = getServerNowDate();
+    const department = getFieldValue(['department', 'deptSelect', 'groupName', 'dept']);
+    const fullname = getFieldValue(['fullname', 'staffName', 'employeeName', 'name']);
+    const workType = getFieldValue(['workType', 'work_type', 'operationType', 'locationType']);
+    const dutyType = getFieldValue(['dutyType', 'duty_type', 'taskType', 'workDetail']);
+    const note = getFieldValue(['note', 'remark', 'reason', 'detail']);
+
+    return {
+        action: 'saveRecord',
+        department: department,
+        fullname: fullname,
+        work_type: workType,
+        duty_type: dutyType,
+        note: note,
+        record_date: formatThaiDate(now),
+        record_time: formatThaiTime(now),
+        client_timestamp: now.toISOString()
     };
-
-
-    if (activeTab === 'unified') {
-        titleEl.innerHTML = '<i class="bi bi-layers-fill me-2 text-primary"></i>ตารางเปรียบเทียบสถานะการปฏิบัติงาน (WFH + สแกนนิ้ว)';
-        thead.innerHTML = `
-            <tr>
-                <th class="ps-3">ลำดับ</th>
-                <th>กลุ่มงาน</th>
-                <th>ชื่อ-สกุล</th>
-                <th>วันที่</th>
-                <th>สถานะ</th>
-                <th>สแกนเข้า - ออก</th>
-                <th class="pe-3">หมายเหตุสแกนนิ้ว</th>
-            </tr>
-        `;
-
-
-        const filtered = unifiedRecords.filter(r => {
-            const matchName = !keyword || String(r.fullname).toLowerCase().includes(keyword);
-            const matchDept = !dept || String(r.department).trim() === dept;
-            return matchName && matchDept && matchesDate(r.date, r.dateKey);
-        });
-
-
-        currentVisibleRows = filtered;
-        badgeEl.textContent = `${filtered.length.toLocaleString('th-TH')} รายการ`;
-
-
-        if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>';
-            return;
-        }
-
-
-        tbody.innerHTML = filtered.map((r, i) => `
-            <tr>
-                <td class="ps-3 fw-semibold">${i + 1}</td>
-                <td>${escapeHtml(r.department)}</td>
-                <td class="fw-semibold text-dark">${escapeHtml(r.fullname)}</td>
-                <td>${escapeHtml(r.date)}</td>
-                <td>${r.statusBadge}</td>
-                <td class="fw-semibold text-success">${escapeHtml(r.scan_in)} - ${escapeHtml(r.scan_out)}</td>
-                <td class="pe-3">${escapeHtml(r.scan_note)}</td>
-            </tr>
-        `).join('');
-
-
-    } else if (activeTab === 'wfh') {
-        titleEl.innerHTML = '<i class="bi bi-laptop me-2 text-primary"></i>รายการบันทึกเวลา WFH / ปฏิบัติราชการทั้งหมด';
-        thead.innerHTML = `
-            <tr>
-                <th class="ps-3">ลำดับ</th>
-                <th>รหัสรายการ</th>
-                <th>กลุ่มงาน</th>
-                <th>ชื่อ-สกุล</th>
-                <th>ประเภทการปฏิบัติงาน</th>
-                <th>ประเภทการปฏิบัติราชการ</th>
-                <th>วันที่บันทึก</th>
-                <th class="pe-3">เวลาบันทึก</th>
-            </tr>
-        `;
-
-
-        const combinedList = getCombinedWfhAndGrayRecords();
-        const filtered = combinedList.filter(r => {
-            const matchName = !keyword || String(r.fullname || '').toLowerCase().includes(keyword) || String(r.id || '').toLowerCase().includes(keyword);
-            const matchDept = !dept || String(r.department || '').trim() === dept;
-            return matchName && matchDept && matchesDate(r.record_date, normalizeDateKey(r.record_date));
-        });
-
-
-        currentVisibleRows = filtered;
-        badgeEl.textContent = `${filtered.length.toLocaleString('th-TH')} รายการ`;
-
-
-        if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">ไม่พบข้อมูลบันทึก WFH</td></tr>';
-            return;
-        }
-
-
-        tbody.innerHTML = filtered.map((r, i) => `
-            <tr>
-                <td class="ps-3 fw-semibold">${i + 1}</td>
-                <td class="font-prompt text-primary fw-semibold">${escapeHtml(r.id)}</td>
-                <td>${escapeHtml(r.department)}</td>
-                <td class="fw-semibold text-dark">${escapeHtml(r.fullname)}</td>
-                <td>${escapeHtml(r.work_type)}</td>
-                <td>${escapeHtml(r.duty_type)}</td>
-                <td>${escapeHtml(r.record_date)}</td>
-                <td class="pe-3">${escapeHtml(r.record_time)}</td>
-            </tr>
-        `).join('');
-
-
-    } else if (activeTab === 'scan') {
-        titleEl.innerHTML = '<i class="bi bi-fingerprint me-2 text-success"></i>ข้อมูลสแกนนิ้วมือ (FingerScan_Records)';
-        thead.innerHTML = `
-            <tr>
-                <th class="ps-3">ลำดับ</th>
-                <th>วันที่สแกน</th>
-                <th>กลุ่มงาน</th>
-                <th>ชื่อ-สกุล</th>
-                <th>เวลาเข้า</th>
-                <th>เวลาออก</th>
-                <th class="pe-3">หมายเหตุ</th>
-            </tr>
-        `;
-
-
-        const filtered = scanRecords.filter(r => {
-            const matchName = !keyword || String(r.fullname || '').toLowerCase().includes(keyword);
-            const matchDept = !dept || String(r.scan_group || '').trim() === dept;
-            return matchName && matchDept && matchesDate(r.scan_date, normalizeDateKey(r.scan_date));
-        });
-
-
-        currentVisibleRows = filtered;
-        badgeEl.textContent = `${filtered.length.toLocaleString('th-TH')} รายการ`;
-
-
-        if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">ยังไม่มีข้อมูลในแท็บ FingerScan_Records (สามารถนำข้อมูลมาวางในชีตได้ทันที)</td></tr>';
-            return;
-        }
-
-
-        tbody.innerHTML = filtered.map((r, i) => `
-            <tr>
-                <td class="ps-3 fw-semibold">${i + 1}</td>
-                <td>${escapeHtml(r.scan_date)}</td>
-                <td>${escapeHtml(r.scan_group)}</td>
-                <td class="fw-semibold text-dark">${escapeHtml(r.fullname)}</td>
-                <td class="text-success fw-semibold">${escapeHtml(cleanTimeValue(r.time_in))}</td>
-                <td class="text-danger fw-semibold">${escapeHtml(cleanTimeValue(r.time_out))}</td>
-                <td class="pe-3">${escapeHtml(cleanTimeValue(r.note))}</td>
-            </tr>
-        `).join('');
-    }
 }
 
-
-function fetchGasJsonp(url) {
-    return new Promise((resolve, reject) => {
-        const callbackName = 'gasCallback_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-        const script = document.createElement('script');
-        const separator = url.includes('?') ? '&' : '?';
-
-
-        const cleanup = () => {
-            if (window[callbackName]) {
-                delete window[callbackName];
-            }
-            if (script && script.parentNode) {
-                script.parentNode.removeChild(script);
-            }
-        };
-
-
-        const timer = setTimeout(() => {
-            cleanup();
-            reject(new Error('หมดเวลาการเชื่อมต่อกับ Google Apps Script'));
-        }, 15000);
-
-
-        window[callbackName] = (payload) => {
-            clearTimeout(timer);
-            cleanup();
-            resolve(payload);
-        };
-
-
-        script.src = `${url}${separator}callback=${encodeURIComponent(callbackName)}`;
-        script.async = true;
-        script.onerror = () => {
-            clearTimeout(timer);
-            cleanup();
-            reject(new Error('ไม่สามารถโหลดสคริปต์จาก Google Apps Script ได้'));
-        };
-
-
-        document.body.appendChild(script);
-    });
-}
-
-
-async function loadAllDashboardData() {
-    const tbody = document.getElementById('recordsTableBody');
-    if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">กำลังดึงข้อมูลจากฐานข้อมูล...</td></tr>';
-    }
-
-
-    try {
-        const endpoint = `${GAS_WEB_APP_URL}?action=getAllData`;
-        let data;
-
-
-        try {
-            const res = await fetch(endpoint);
-            data = await res.json();
-        } catch (fetchErr) {
-            data = await fetchGasJsonp(endpoint);
-        }
-
-
-        if (!data || data.status !== 'success') {
-            throw new Error(data && data.message ? data.message : 'ไม่สามารถดึงข้อมูลได้');
-        }
-
-
-        const rawWfh = Array.isArray(data.records)
-            ? data.records
-            : Array.isArray(data.wfh)
-                ? data.wfh
-                : Array.isArray(data.data)
-                    ? data.data
-                    : [];
-
-
-        const rawScan = Array.isArray(data.scanRecords)
-            ? data.scanRecords
-            : Array.isArray(data.fingerScan)
-                ? data.fingerScan
-                : [];
-
-
-        wfhRecords = rawWfh;
-        scanRecords = rawScan;
-        unifiedRecords = buildUnifiedRecords(wfhRecords, scanRecords);
-
-
-        updateSummaryCards();
-        renderActiveView();
-    } catch (err) {
-        if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-danger">เกิดข้อผิดพลาด: ${escapeHtml(err.message)}</td></tr>`;
-        }
-    }
-}
-
-
-function exportCurrentTabToCsv() {
-    if (!currentVisibleRows.length) {
-        Swal.fire({
-            icon: 'info',
-            title: 'ไม่มีข้อมูลสำหรับส่งออก',
+function showAlert(options) {
+    if (typeof Swal !== 'undefined') {
+        return Swal.fire(Object.assign({
             confirmButtonText: 'ตกลง',
             confirmButtonColor: '#0f294a'
+        }, options));
+    }
+    alert(options.title || options.text || 'แจ้งเตือน');
+    return Promise.resolve();
+}
+
+async function submitAttendanceForm(event) {
+    if (event) event.preventDefault();
+
+    await syncServerTimeFromEndpoint();
+    const payload = collectFormPayload();
+
+    if (!payload.department) {
+        await showAlert({
+            icon: 'warning',
+            title: 'กรุณาเลือกกลุ่มงาน',
+            text: 'โปรดเลือกกลุ่มงานก่อนบันทึกข้อมูลครับ'
         });
         return;
     }
 
+    if (!payload.fullname) {
+        await showAlert({
+            icon: 'warning',
+            title: 'กรุณาระบุชื่อ-สกุล',
+            text: 'โปรดเลือกหรือกรอกชื่อ-สกุลบุคลากรครับ'
+        });
+        return;
+    }
 
-    const keys = Object.keys(currentVisibleRows[0]).filter(k => !['statusBadge', 'hasWfh', 'hasScan', 'dateKey', 'isGray'].includes(k));
-    const csvLines = [
-        keys.join(','),
-        ...currentVisibleRows.map(row => keys.map(k => `"${String(row[k] || '').replace(/"/g, '""')}"`).join(','))
-    ];
+    const submitBtn = document.getElementById('btnSubmit') ||
+        document.getElementById('submitBtn') ||
+        document.querySelector('button[type="submit"]');
 
+    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>กำลังบันทึกข้อมูล...';
+    }
 
-    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Attendance_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    try {
+        // ใช้ text/plain เพื่อเลี่ยง CORS Preflight (OPTIONS) ที่ Google Apps Script ไม่รองรับ
+        const response = await fetch(GAS_WEB_APP_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify(payload),
+            redirect: 'follow'
+        });
+
+        let resultData = null;
+        try {
+            resultData = await response.json();
+        } catch (_) {
+            resultData = { status: response.ok ? 'success' : 'error' };
+        }
+
+        if (resultData && resultData.status === 'error') {
+            throw new Error(resultData.message || 'เซิร์ฟเวอร์ปฏิเสธการบันทึกข้อมูล');
+        }
+
+        const savedDate = (resultData && resultData.record_date) || payload.record_date;
+        const savedTime = (resultData && resultData.record_time) || payload.record_time;
+
+        await showAlert({
+            icon: 'success',
+            title: 'บันทึกข้อมูลสำเร็จ',
+            html: `
+                <div class="text-start small mt-2">
+                    <div><strong>กลุ่มงาน:</strong> ${payload.department}</div>
+                    <div><strong>ชื่อ-สกุล:</strong> ${payload.fullname}</div>
+                    <div><strong>วันที่บันทึก:</strong> ${savedDate}</div>
+                    <div><strong>เวลาที่บันทึก:</strong> ${savedTime}</div>
+                </div>
+            `
+        });
+
+        const formEl = document.getElementById('attendanceForm') ||
+            document.getElementById('wfhForm') ||
+            document.querySelector('form');
+        if (formEl) {
+            formEl.reset();
+            populateDepartmentDropdown();
+            updateLiveClockDisplay();
+        }
+    } catch (err) {
+        await showAlert({
+            icon: 'error',
+            title: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล',
+            text: err && err.message ? err.message : 'Failed to fetch'
+        });
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+        }
+    }
 }
 
-
 document.addEventListener('DOMContentLoaded', () => {
-    initPageBasics();
-    loadAllDashboardData();
+    populateDepartmentDropdown();
+    updateLiveClockDisplay();
+    syncServerTimeFromEndpoint();
 
+    setInterval(updateLiveClockDisplay, 1000);
+    setInterval(syncServerTimeFromEndpoint, 5 * 60 * 1000);
 
-    document.querySelectorAll('#viewTabs button[data-tab]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#viewTabs button[data-tab]').forEach(b => {
-                b.classList.remove('active');
-                b.classList.add('bg-white', 'border', 'text-dark');
-            });
-            btn.classList.add('active');
-            btn.classList.remove('bg-white', 'border', 'text-dark');
-            activeTab = btn.getAttribute('data-tab');
-            renderActiveView();
+    const deptSelect = getDepartmentSelectEl();
+    if (deptSelect) {
+        deptSelect.addEventListener('change', (e) => {
+            populateStaffForDepartment(e.target.value);
         });
-    });
+        if (deptSelect.value) {
+            populateStaffForDepartment(deptSelect.value);
+        }
+    }
 
+    const formEl = document.getElementById('attendanceForm') ||
+        document.getElementById('wfhForm') ||
+        document.querySelector('form');
 
-    document.getElementById('btnRefreshData')?.addEventListener('click', loadAllDashboardData);
-    document.getElementById('btnExportCsv')?.addEventListener('click', exportCurrentTabToCsv);
-    document.getElementById('searchInput')?.addEventListener('input', renderActiveView);
-    document.getElementById('filterDepartment')?.addEventListener('change', renderActiveView);
-    document.getElementById('filterDate')?.addEventListener('input', renderActiveView);
+    if (formEl) {
+        formEl.addEventListener('submit', submitAttendanceForm);
+    } else {
+        const submitBtn = document.getElementById('btnSubmit') || document.getElementById('submitBtn');
+        if (submitBtn) {
+            submitBtn.addEventListener('click', submitAttendanceForm);
+        }
+    }
 });
