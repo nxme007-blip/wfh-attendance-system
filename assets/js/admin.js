@@ -1,8 +1,25 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzQgsA5UW5SpkDTFbhJ9zxFPFQE65TtpR-oxZER8ccAJgrbEdSRbR097fVVb6vmHVz6/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwSaPIcqsXNndWxplKOhUo3mkOEDtREpfKwL1H-sihIFQUoK_-C_rmGY9TTXhnFIPNB/exec';
 const GOOGLE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Afzw_VLVZu8d4s32S86LIC2CIguu6ebgvhdAvFj2u98/edit?gid=422064014#gid=422064014';
+
+const TARGET_DEPARTMENTS = [
+    'กลุ่มบริหารทั่วไป',
+    'กลุ่มพัฒนาองค์กร',
+    'กลุ่มยุทธศาสตร์และแผนงาน',
+    'กลุ่มพัฒนานวัตกรรมและวิจัย',
+    'กลุ่มสื่อสารความเสี่ยงโรคและภัยสุขภาพ',
+    'กลุ่มระบาดวิทยาและตอบโต้ภาวะฉุกเฉินทางสาธารณสุข',
+    'กลุ่มโรคติดต่อ',
+    'กลุ่มโรคติดต่อเรื้อรัง',
+    'กลุ่มโรคไม่ติดต่อ',
+    'กลุ่มโรคจากการประกอบอาชีพและสิ่งแวดล้อม',
+    'กลุ่มโรคติดต่อนำโดยแมลง',
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.1 จังหวัดกำแพงเพชร',
+    'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.2 จังหวัดนครสวรรค์'
+];
 
 let wfhRecords = [];
 let scanRecords = [];
+let staffRecords = [];
 let unifiedRecords = [];
 let activeTab = 'unified';
 let currentVisibleRows = [];
@@ -214,34 +231,79 @@ function getCombinedWfhAndGrayRecords() {
     return [...fromWfh, ...fromGray];
 }
 
+function buildDepartmentStaffSummary() {
+    const deptNamesMap = new Map();
+
+    TARGET_DEPARTMENTS.forEach(dept => {
+        deptNamesMap.set(dept, new Set());
+    });
+
+    const addPersonToDept = (deptRaw, fullnameRaw) => {
+        const dept = String(deptRaw || '').trim();
+        const cleanPerson = normalizePersonName(fullnameRaw);
+        if (!dept || !cleanPerson) return;
+
+        if (!deptNamesMap.has(dept)) {
+            deptNamesMap.set(dept, new Set());
+        }
+        deptNamesMap.get(dept).add(cleanPerson);
+    };
+
+    staffRecords.forEach(s => addPersonToDept(s.department, s.fullname));
+    wfhRecords.forEach(r => addPersonToDept(r.department, r.fullname));
+    scanRecords.forEach(r => addPersonToDept(r.scan_group, r.fullname));
+
+    return Array.from(deptNamesMap.entries()).map(([department, peopleSet], index) => ({
+        order: index + 1,
+        department: department,
+        staff_count: peopleSet.size,
+        members_preview: Array.from(peopleSet).join(', ') || '-'
+    }));
+}
+
 function updateSummaryCards() {
     const combinedWfhCount = getCombinedWfhAndGrayRecords().length;
+    const deptSummary = buildDepartmentStaffSummary();
 
-    const allDepts = new Set([
-        ...wfhRecords.map(r => (r.department || '').trim()),
-        ...scanRecords.map(r => (r.scan_group || '').trim())
-    ].filter(Boolean));
-
-    const allPeople = new Set([
-        ...wfhRecords.map(r => normalizePersonName(r.fullname)),
-        ...scanRecords.map(r => normalizePersonName(r.fullname))
-    ].filter(Boolean));
+    const totalStaffCount = deptSummary.reduce((sum, item) => sum + item.staff_count, 0);
 
     document.getElementById('statWfhCount').textContent = combinedWfhCount.toLocaleString('th-TH');
     document.getElementById('statScanCount').textContent = scanRecords.length.toLocaleString('th-TH');
-    document.getElementById('statDeptCount').textContent = allDepts.size.toLocaleString('th-TH');
-    document.getElementById('statStaffCount').textContent = allPeople.size.toLocaleString('th-TH');
+    document.getElementById('statDeptCount').textContent = deptSummary.length.toLocaleString('th-TH');
+    document.getElementById('statStaffCount').textContent = totalStaffCount.toLocaleString('th-TH');
 
     const select = document.getElementById('filterDepartment');
     const currentVal = select.value;
     select.innerHTML = '<option value="">-- ทุกกลุ่มงาน --</option>';
-    [...allDepts].sort().forEach(dept => {
+    deptSummary.map(d => d.department).forEach(dept => {
         const opt = document.createElement('option');
         opt.value = dept;
         opt.textContent = dept;
         if (dept === currentVal) opt.selected = true;
         select.appendChild(opt);
     });
+}
+
+function setActiveTabUI(tabName) {
+    activeTab = tabName;
+    document.querySelectorAll('#viewTabs button[data-tab]').forEach(b => {
+        if (b.getAttribute('data-tab') === tabName) {
+            b.classList.add('active');
+            b.classList.remove('bg-white', 'border', 'text-dark');
+        } else {
+            b.classList.remove('active');
+            b.classList.add('bg-white', 'border', 'text-dark');
+        }
+    });
+
+    const staffCard = document.getElementById('cardStaffDirectory');
+    if (staffCard) {
+        if (tabName === 'staff') {
+            staffCard.classList.add('border', 'border-primary', 'border-2');
+        } else {
+            staffCard.classList.remove('border', 'border-primary', 'border-2');
+        }
+    }
 }
 
 function renderActiveView() {
@@ -386,6 +448,43 @@ function renderActiveView() {
                 <td class="pe-3">${escapeHtml(cleanTimeValue(r.note))}</td>
             </tr>
         `).join('');
+
+    } else if (activeTab === 'staff') {
+        titleEl.innerHTML = '<i class="bi bi-people-fill me-2 text-primary"></i>รายชื่อกลุ่มงานและจำนวนบุคลากรทั้งหมด (13 กลุ่มงาน)';
+        thead.innerHTML = `
+            <tr>
+                <th class="ps-3">ลำดับ</th>
+                <th>กลุ่มงาน</th>
+                <th>จำนวนบุคลากร</th>
+                <th class="pe-3">รายชื่อบุคลากรในกลุ่ม</th>
+            </tr>
+        `;
+
+        const deptSummary = buildDepartmentStaffSummary();
+        const filtered = deptSummary.filter(r => {
+            const matchDept = !dept || String(r.department || '').trim() === dept;
+            const matchKeyword = !keyword ||
+                String(r.department || '').toLowerCase().includes(keyword) ||
+                String(r.members_preview || '').toLowerCase().includes(keyword);
+            return matchDept && matchKeyword;
+        });
+
+        currentVisibleRows = filtered;
+        badgeEl.textContent = `${filtered.length.toLocaleString('th-TH')} กลุ่ม`;
+
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-5 text-muted">ไม่พบกลุ่มงานตามเงื่อนไขที่ค้นหา</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = filtered.map((r, i) => `
+            <tr>
+                <td class="ps-3 fw-semibold">${i + 1}</td>
+                <td class="fw-semibold text-dark">${escapeHtml(r.department)}</td>
+                <td><span class="badge bg-primary">${r.staff_count.toLocaleString('th-TH')} คน</span></td>
+                <td class="pe-3 text-muted">${escapeHtml(r.members_preview)}</td>
+            </tr>
+        `).join('');
     }
 }
 
@@ -462,8 +561,15 @@ async function loadAllDashboardData() {
                 ? data.fingerScan
                 : [];
 
+        const rawStaff = Array.isArray(data.staffRecords)
+            ? data.staffRecords
+            : Array.isArray(data.staff)
+                ? data.staff
+                : [];
+
         wfhRecords = rawWfh;
         scanRecords = rawScan;
+        staffRecords = rawStaff;
         unifiedRecords = buildUnifiedRecords(wfhRecords, scanRecords);
 
         updateSummaryCards();
@@ -509,16 +615,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('#viewTabs button[data-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
-            document.querySelectorAll('#viewTabs button[data-tab]').forEach(b => {
-                b.classList.remove('active');
-                b.classList.add('bg-white', 'border', 'text-dark');
-            });
-            btn.classList.add('active');
-            btn.classList.remove('bg-white', 'border', 'text-dark');
-            activeTab = btn.getAttribute('data-tab');
+            setActiveTabUI(btn.getAttribute('data-tab'));
             renderActiveView();
         });
     });
+
+    const staffCard = document.getElementById('cardStaffDirectory') || document.getElementById('statStaffCount')?.closest('.card');
+    if (staffCard) {
+        staffCard.style.cursor = 'pointer';
+        staffCard.addEventListener('click', () => {
+            setActiveTabUI('staff');
+            renderActiveView();
+            document.getElementById('recordsTableHead')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }
 
     document.getElementById('btnRefreshData')?.addEventListener('click', loadAllDashboardData);
     document.getElementById('btnExportCsv')?.addEventListener('click', exportCurrentTabToCsv);
