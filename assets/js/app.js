@@ -171,14 +171,35 @@ const DEPARTMENT_STAFF_DIRECTORY = {
 
 const TARGET_DEPARTMENTS = Object.keys(DEPARTMENT_STAFF_DIRECTORY);
 
-// อ้างอิงเวลาเซิร์ฟเวอร์ผ่านส่วนต่าง (serverTime - clientTime) เพื่อกันเครื่องผู้ใช้วันที่/เวลาเพี้ยน
-let serverClockOffsetMs = 0;
+const WORK_TYPES = [
+    'ปฏิบัติงานนอกสำนักงาน (Work From Home)',
+    'มีคำสั่ง Work From Home แต่ไปปฏิบัติราชการทั้งในและนอกสำนักงาน'
+];
 
-function getServerNowDate() {
+const DUTY_TYPES = [
+    'ปฏิบัติงานตามภารกิจหลัก / งานประจำที่ได้รับมอบหมาย',
+    'ประชุม / อบรม / สัมมนา / ประสานงานราชการ',
+    'ลงพื้นที่สำรวจ / เฝ้าระวัง / สอบสวนโรค / ควบคุมโรค',
+    'จัดทำเอกสาร / วิเคราะห์ข้อมูล / รายงานผลการดำเนินงาน'
+];
+
+let serverClockOffsetMs = 0;
+let currentStep = 1;
+
+const wizardState = {
+    department: '',
+    fullname: '',
+    position: '',
+    workType: '',
+    dutyType: '',
+    note: ''
+};
+
+function getNowDate() {
     return new Date(Date.now() + serverClockOffsetMs);
 }
 
-function formatThaiDate(dateObj = getServerNowDate()) {
+function formatThaiDate(dateObj = getNowDate()) {
     return new Intl.DateTimeFormat('th-TH', {
         timeZone: 'Asia/Bangkok',
         day: 'numeric',
@@ -187,7 +208,7 @@ function formatThaiDate(dateObj = getServerNowDate()) {
     }).format(dateObj);
 }
 
-function formatThaiTime(dateObj = getServerNowDate()) {
+function formatThaiTime(dateObj = getNowDate()) {
     return new Intl.DateTimeFormat('th-TH', {
         timeZone: 'Asia/Bangkok',
         hour: '2-digit',
@@ -197,33 +218,60 @@ function formatThaiTime(dateObj = getServerNowDate()) {
     }).format(dateObj) + ' น.';
 }
 
-function updateLiveClockDisplay() {
-    const now = getServerNowDate();
-    const dateStr = formatThaiDate(now);
-    const timeStr = formatThaiTime(now);
-
-    const dateEl = document.getElementById('currentDateDisplay') || document.getElementById('liveDateText');
-    const timeEl = document.getElementById('currentTimeDisplay') || document.getElementById('liveTimeText');
-    const combinedEl = document.getElementById('currentDateTimeDisplay') || document.getElementById('liveDateTime');
-
-    if (dateEl) dateEl.textContent = dateStr;
-    if (timeEl) timeEl.textContent = timeStr;
-    if (combinedEl) combinedEl.textContent = `${dateStr} เวลา ${timeStr}`;
-
-    const hiddenDateInput = document.getElementById('recordDate') || document.getElementById('record_date');
-    const hiddenTimeInput = document.getElementById('recordTime') || document.getElementById('record_time');
-    if (hiddenDateInput && !hiddenDateInput.value) hiddenDateInput.value = dateStr;
-    if (hiddenTimeInput) hiddenTimeInput.value = timeStr;
+function findClockTargetElement() {
+    const knownIds = ['currentDateTime', 'liveClock', 'serverTime', 'dateTimeDisplay', 'currentDateTimeDisplay', 'liveDateTime'];
+    for (const id of knownIds) {
+        const el = document.getElementById(id);
+        if (el) return el;
+    }
+    const header = document.querySelector('header, nav, .navbar, .topbar');
+    if (header) {
+        const candidates = Array.from(header.querySelectorAll('div, span, p, small, strong'));
+        const matched = candidates.find(el => {
+            const txt = (el.textContent || '').trim();
+            return (txt.includes('กำลังโหลดเวลา') || txt.includes('วันที่และเวลาปัจจุบัน')) && el.children.length === 0;
+        });
+        if (matched) return matched;
+        const fallbackBox = candidates.find(el => (el.textContent || '').includes('กำลังโหลดเวลา'));
+        if (fallbackBox) return fallbackBox;
+    }
+    return null;
 }
 
-async function syncServerTimeFromEndpoint() {
+function updateClockDisplay() {
+    const now = getNowDate();
+    const dateText = formatThaiDate(now);
+    const timeText = formatThaiTime(now);
+
+    const target = findClockTargetElement();
+    if (target) {
+        if (target.textContent.includes('วันที่และเวลาปัจจุบัน')) {
+            target.innerHTML = `<div class="small opacity-75">วันที่และเวลาปัจจุบัน</div><div class="fw-bold">${dateText} เวลา ${timeText}</div>`;
+        } else {
+            target.textContent = `${dateText} เวลา ${timeText}`;
+        }
+    }
+
+    const dEl = document.getElementById('currentDateDisplay') || document.getElementById('liveDateText');
+    const tEl = document.getElementById('currentTimeDisplay') || document.getElementById('liveTimeText');
+    if (dEl) dEl.textContent = dateText;
+    if (tEl) tEl.textContent = timeText;
+}
+
+async function syncServerClock() {
+    updateClockDisplay();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
-        const res = await fetch(`${GAS_WEB_APP_URL}?action=ping&t=${Date.now()}`, { cache: 'no-store' });
-        const headerDate = res.headers.get('Date');
-        if (headerDate) {
-            const parsedServerMs = Date.parse(headerDate);
-            if (!Number.isNaN(parsedServerMs)) {
-                serverClockOffsetMs = parsedServerMs - Date.now();
+        const res = await fetch(`${GAS_WEB_APP_URL}?action=ping&_=${Date.now()}`, {
+            cache: 'no-store',
+            signal: controller.signal
+        });
+        const hdrDate = res.headers.get('Date');
+        if (hdrDate) {
+            const ms = Date.parse(hdrDate);
+            if (!Number.isNaN(ms)) {
+                serverClockOffsetMs = ms - Date.now();
             }
         }
         try {
@@ -234,242 +282,428 @@ async function syncServerTimeFromEndpoint() {
                     serverClockOffsetMs = jsonMs - Date.now();
                 }
             }
-        } catch (_) {
-            // ไม่ใช่ JSON ก็ใช้ HTTP Date header ได้เลย
-        }
+        } catch (_) {}
     } catch (_) {
-        // หากดึงเวลาเซิร์ฟเวอร์ไม่สำเร็จ ให้คงค่า offset เดิมไว้ไม่ขัดจังหวะการใช้งาน
+        // คงเวลาปัจจุบันไว้ทันทีไม่ค้างหน้า "กำลังโหลดเวลา..."
     } finally {
-        updateLiveClockDisplay();
+        clearTimeout(timer);
+        updateClockDisplay();
     }
 }
 
-function getDepartmentSelectEl() {
-    return document.getElementById('department') ||
-        document.getElementById('deptSelect') ||
-        document.getElementById('groupName') ||
-        document.querySelector('select[name="department"]');
-}
+function findStepContainer() {
+    const cardSelectors = [
+        '#stepContainer',
+        '#wizardContainer',
+        '#stepContent',
+        '#wizardContent',
+        '.step-container',
+        '.wizard-body',
+        '.step-card'
+    ];
+    for (const sel of cardSelectors) {
+        const el = document.querySelector(sel);
+        if (el) return el;
+    }
 
-function getFullnameInputEl() {
-    return document.getElementById('fullname') ||
-        document.getElementById('staffName') ||
-        document.getElementById('employeeName') ||
-        document.querySelector('input[name="fullname"], select[name="fullname"]');
-}
-
-function populateDepartmentDropdown() {
-    const deptSelect = getDepartmentSelectEl();
-    if (!deptSelect || deptSelect.tagName !== 'SELECT') return;
-
-    const currentValue = deptSelect.value;
-    deptSelect.innerHTML = '<option value="">-- เลือกกลุ่มงาน (13 กลุ่มงาน) --</option>';
-
-    TARGET_DEPARTMENTS.forEach(dept => {
-        const opt = document.createElement('option');
-        opt.value = dept;
-        opt.textContent = dept;
-        if (dept === currentValue) opt.selected = true;
-        deptSelect.appendChild(opt);
+    const allCards = Array.from(document.querySelectorAll('.card, .box, .panel, main > div, section > div'));
+    const stepCard = allCards.find(el => {
+        const txt = el.textContent || '';
+        return txt.includes('ขั้นตอนที่ 1') || txt.includes('เลือกกลุ่มงาน') && txt.includes('ถัดไป');
     });
+    if (stepCard) {
+        const innerBody = stepCard.querySelector('.card-body') || stepCard;
+        return innerBody;
+    }
+    return null;
 }
 
-function populateStaffForDepartment(deptName) {
-    const nameEl = getFullnameInputEl();
-    if (!nameEl) return;
-
-    const members = DEPARTMENT_STAFF_DIRECTORY[deptName] || [];
-
-    // สร้าง datalist ช่วยแนะนำรายชื่อหากช่องเป็น input
-    let listId = 'staffNameSuggestions';
-    let datalist = document.getElementById(listId);
-    if (!datalist && nameEl.tagName === 'INPUT') {
-        datalist = document.createElement('datalist');
-        datalist.id = listId;
-        nameEl.setAttribute('list', listId);
-        nameEl.parentNode.appendChild(datalist);
+function findNextButton(container) {
+    if (container) {
+        const btnInContainer = Array.from(container.querySelectorAll('button, a.btn')).find(b => {
+            const t = (b.textContent || '').trim();
+            return t.includes('ถัดไป') || t.includes('ยืนยัน') || t.includes('บันทึก');
+        });
+        if (btnInContainer) return btnInContainer;
     }
+    return document.getElementById('btnNext') ||
+        document.getElementById('nextBtn') ||
+        Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').includes('ถัดไป'));
+}
 
-    if (datalist) {
-        datalist.innerHTML = members.map(m => `<option value="${m.replace(/"/g, '&quot;')}"></option>`).join('');
+function findPrevButton(container) {
+    if (container) {
+        const btnInContainer = Array.from(container.querySelectorAll('button, a.btn')).find(b => {
+            const t = (b.textContent || '').trim();
+            return t.includes('ย้อนกลับ') || t.includes('ก่อนหน้า');
+        });
+        if (btnInContainer) return btnInContainer;
     }
+    return document.getElementById('btnPrev') ||
+        document.getElementById('prevBtn') ||
+        Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').includes('ย้อนกลับ'));
+}
 
-    if (nameEl.tagName === 'SELECT') {
-        nameEl.innerHTML = '<option value="">-- เลือกชื่อ-สกุลบุคลากร --</option>';
-        members.forEach(person => {
-            const opt = document.createElement('option');
-            opt.value = person;
-            opt.textContent = person;
-            nameEl.appendChild(opt);
+function updateStepperVisual(stepNum) {
+    const stepItems = Array.from(document.querySelectorAll('[data-step], .step-item, .stepper-step, .step'));
+    if (stepItems.length >= 5) {
+        stepItems.slice(0, 5).forEach((el, idx) => {
+            const s = idx + 1;
+            el.classList.toggle('active', s === stepNum);
+            el.classList.toggle('completed', s < stepNum);
+            const circle = el.querySelector('.step-circle, .circle, .badge, span.rounded-circle');
+            if (circle) {
+                if (s === stepNum) {
+                    circle.style.backgroundColor = '#0f294a';
+                    circle.style.color = '#ffffff';
+                } else if (s < stepNum) {
+                    circle.style.backgroundColor = '#198754';
+                    circle.style.color = '#ffffff';
+                } else {
+                    circle.style.backgroundColor = '#e9ecef';
+                    circle.style.color = '#6c757d';
+                }
+            }
         });
     }
 }
 
-function getFieldValue(idsOrNames) {
-    for (const key of idsOrNames) {
-        const el = document.getElementById(key) || document.querySelector(`[name="${key}"]`);
-        if (el && typeof el.value === 'string') {
-            const trimmed = el.value.trim();
-            if (trimmed) return trimmed;
-        }
-    }
-    return '';
-}
-
-function collectFormPayload() {
-    const now = getServerNowDate();
-    const department = getFieldValue(['department', 'deptSelect', 'groupName', 'dept']);
-    const fullname = getFieldValue(['fullname', 'staffName', 'employeeName', 'name']);
-    const workType = getFieldValue(['workType', 'work_type', 'operationType', 'locationType']);
-    const dutyType = getFieldValue(['dutyType', 'duty_type', 'taskType', 'workDetail']);
-    const note = getFieldValue(['note', 'remark', 'reason', 'detail']);
-
-    return {
-        action: 'saveRecord',
-        department: department,
-        fullname: fullname,
-        work_type: workType,
-        duty_type: dutyType,
-        note: note,
-        record_date: formatThaiDate(now),
-        record_time: formatThaiTime(now),
-        client_timestamp: now.toISOString()
-    };
-}
-
-function showAlert(options) {
+function showToastAlert(opts) {
     if (typeof Swal !== 'undefined') {
         return Swal.fire(Object.assign({
             confirmButtonText: 'ตกลง',
             confirmButtonColor: '#0f294a'
-        }, options));
+        }, opts));
     }
-    alert(options.title || options.text || 'แจ้งเตือน');
+    alert(opts.title || opts.text || '');
     return Promise.resolve();
 }
 
-async function submitAttendanceForm(event) {
-    if (event) event.preventDefault();
+function renderStep(stepNum) {
+    currentStep = stepNum;
+    updateStepperVisual(stepNum);
 
-    await syncServerTimeFromEndpoint();
-    const payload = collectFormPayload();
+    const container = findStepContainer();
+    if (!container) return;
 
-    if (!payload.department) {
-        await showAlert({
-            icon: 'warning',
-            title: 'กรุณาเลือกกลุ่มงาน',
-            text: 'โปรดเลือกกลุ่มงานก่อนบันทึกข้อมูลครับ'
+    // เก็บปุ่มเดิมไว้ถ้ามี แล้วสร้างพื้นที่เนื้อหาภายใน container
+    let bodyBox = document.getElementById('wfhDynamicStepBox');
+    if (!bodyBox) {
+        // ล้างช่องว่าง/input เก่าที่อยู่ในพื้นที่ขั้นตอน
+        Array.from(container.children).forEach(child => {
+            const txt = child.textContent || '';
+            const isHeader = txt.includes('ขั้นตอนที่');
+            const isBtnRow = child.querySelector('button') && !child.querySelector('select, input');
+            if (!isHeader && !isBtnRow) {
+                child.remove();
+            }
         });
+
+        bodyBox = document.createElement('div');
+        bodyBox.id = 'wfhDynamicStepBox';
+        bodyBox.className = 'my-3';
+
+        const headerEl = Array.from(container.children).find(c => (c.textContent || '').includes('ขั้นตอนที่'));
+        if (headerEl && headerEl.nextSibling) {
+            container.insertBefore(bodyBox, headerEl.nextSibling);
+        } else {
+            container.prepend(bodyBox);
+        }
+    }
+
+    const headerEl = Array.from(container.children).find(c => (c.textContent || '').includes('ขั้นตอนที่'));
+    const nextBtn = findNextButton(container);
+    let prevBtn = findPrevButton(container);
+
+    if (!prevBtn && nextBtn && nextBtn.parentElement && stepNum > 1) {
+        prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.id = 'wfhAutoPrevBtn';
+        prevBtn.className = 'btn btn-outline-secondary me-2';
+        prevBtn.textContent = '← ย้อนกลับ';
+        nextBtn.parentElement.insertBefore(prevBtn, nextBtn);
+        prevBtn.addEventListener('click', () => {
+            if (currentStep > 1) renderStep(currentStep - 1);
+        });
+    } else if (prevBtn) {
+        prevBtn.style.display = stepNum > 1 ? '' : 'none';
+    }
+
+    if (nextBtn) {
+        nextBtn.textContent = stepNum === 5 ? 'ยืนยันและบันทึกข้อมูล ✓' : 'ถัดไป →';
+    }
+
+    if (stepNum === 1) {
+        if (headerEl) {
+            headerEl.innerHTML = `<div class="fw-bold fs-5 text-primary"><i class="bi bi-diagram-3-fill me-2"></i>ขั้นตอนที่ 1 : เลือกกลุ่มงาน</div>
+            <div class="text-muted small fst-italic">“กรุณาเลือกกลุ่มงานที่ท่านสังกัด เพื่อดำเนินการบันทึกข้อมูลการปฏิบัติงาน”</div>`;
+        }
+        bodyBox.innerHTML = `
+            <label for="wfhDeptSelect" class="form-label fw-semibold">กลุ่มงาน (13 กลุ่มงาน)</label>
+            <select id="wfhDeptSelect" class="form-select form-select-lg">
+                <option value="">-- เลือกกลุ่มงาน --</option>
+                ${TARGET_DEPARTMENTS.map(d => {
+                    const count = DEPARTMENT_STAFF_DIRECTORY[d].length;
+                    const sel = wizardState.department === d ? 'selected' : '';
+                    return `<option value="${d.replace(/"/g, '&quot;')}" ${sel}>${d} (${count} คน)</option>`;
+                }).join('')}
+            </select>
+        `;
+        const selEl = document.getElementById('wfhDeptSelect');
+        selEl.addEventListener('change', (e) => {
+            wizardState.department = e.target.value;
+            wizardState.fullname = '';
+        });
+
+    } else if (stepNum === 2) {
+        if (headerEl) {
+            headerEl.innerHTML = `<div class="fw-bold fs-5 text-primary"><i class="bi bi-person-lines-fill me-2"></i>ขั้นตอนที่ 2 : ข้อมูลผู้ปฏิบัติงาน</div>
+            <div class="text-muted small">กลุ่มงาน: <strong>${wizardState.department}</strong></div>`;
+        }
+        const members = DEPARTMENT_STAFF_DIRECTORY[wizardState.department] || [];
+        bodyBox.innerHTML = `
+            <div class="mb-3">
+                <label for="wfhStaffSelect" class="form-label fw-semibold">เลือกชื่อ-สกุลบุคลากรในกลุ่มงาน</label>
+                <select id="wfhStaffSelect" class="form-select form-select-lg">
+                    <option value="">-- เลือกรายชื่อบุคลากร (${members.length} คน) --</option>
+                    ${members.map(m => `<option value="${m.replace(/"/g, '&quot;')}" ${wizardState.fullname === m ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+            </div>
+            <div class="mb-2">
+                <label for="wfhCustomName" class="form-label small text-muted">หรือพิมพ์ชื่อ-สกุลเพิ่มเติม (กรณีไม่อยู่ในรายชื่อ)</label>
+                <input type="text" id="wfhCustomName" class="form-control" placeholder="พิมพ์ชื่อ-สกุล" value="${(wizardState.fullname && !members.includes(wizardState.fullname) ? wizardState.fullname : '').replace(/"/g, '&quot;')}">
+            </div>
+        `;
+        const staffSel = document.getElementById('wfhStaffSelect');
+        const customInp = document.getElementById('wfhCustomName');
+        staffSel.addEventListener('change', () => {
+            if (staffSel.value) {
+                wizardState.fullname = staffSel.value;
+                customInp.value = '';
+            }
+        });
+        customInp.addEventListener('input', () => {
+            if (customInp.value.trim()) {
+                wizardState.fullname = customInp.value.trim();
+                staffSel.value = '';
+            }
+        });
+
+    } else if (stepNum === 3) {
+        if (headerEl) {
+            headerEl.innerHTML = `<div class="fw-bold fs-5 text-primary"><i class="bi bi-laptop me-2"></i>ขั้นตอนที่ 3 : ประเภทปฏิบัติงาน</div>
+            <div class="text-muted small">ผู้ปฏิบัติงาน: <strong>${wizardState.fullname}</strong></div>`;
+        }
+        bodyBox.innerHTML = `
+            <label class="form-label fw-semibold">เลือกประเภทการปฏิบัติงาน</label>
+            <div class="d-grid gap-2">
+                ${WORK_TYPES.map((wt, idx) => `
+                    <label class="border rounded-3 p-3 d-flex align-items-center gap-2 ${wizardState.workType === wt ? 'border-primary bg-light' : ''}" style="cursor:pointer;">
+                        <input type="radio" name="wfhWorkTypeRadio" value="${wt.replace(/"/g, '&quot;')}" ${wizardState.workType === wt ? 'checked' : ''} id="wt_${idx}">
+                        <span class="fw-semibold">${wt}</span>
+                    </label>
+                `).join('')}
+            </div>
+        `;
+        bodyBox.querySelectorAll('input[name="wfhWorkTypeRadio"]').forEach(r => {
+            r.addEventListener('change', (e) => {
+                wizardState.workType = e.target.value;
+                renderStep(3);
+            });
+        });
+
+    } else if (stepNum === 4) {
+        if (headerEl) {
+            headerEl.innerHTML = `<div class="fw-bold fs-5 text-primary"><i class="bi bi-briefcase-fill me-2"></i>ขั้นตอนที่ 4 : ประเภทปฏิบัติราชการ</div>
+            <div class="text-muted small">ประเภทปฏิบัติงาน: <strong>${wizardState.workType}</strong></div>`;
+        }
+        bodyBox.innerHTML = `
+            <div class="mb-3">
+                <label for="wfhDutySelect" class="form-label fw-semibold">เลือกประเภทการปฏิบัติราชการ</label>
+                <select id="wfhDutySelect" class="form-select">
+                    <option value="">-- เลือกประเภทการปฏิบัติราชการ --</option>
+                    ${DUTY_TYPES.map(dt => `<option value="${dt.replace(/"/g, '&quot;')}" ${wizardState.dutyType === dt ? 'selected' : ''}>${dt}</option>`).join('')}
+                </select>
+            </div>
+            <div>
+                <label for="wfhNoteInput" class="form-label fw-semibold">รายละเอียดงาน / หมายเหตุเพิ่มเติม (ถ้ามี)</label>
+                <textarea id="wfhNoteInput" class="form-control" rows="2" placeholder="ระบุรายละเอียดงานที่ปฏิบัติ">${wizardState.note}</textarea>
+            </div>
+        `;
+        document.getElementById('wfhDutySelect').addEventListener('change', (e) => {
+            wizardState.dutyType = e.target.value;
+        });
+        document.getElementById('wfhNoteInput').addEventListener('input', (e) => {
+            wizardState.note = e.target.value;
+        });
+
+    } else if (stepNum === 5) {
+        if (headerEl) {
+            headerEl.innerHTML = `<div class="fw-bold fs-5 text-primary"><i class="bi bi-check2-circle me-2"></i>ขั้นตอนที่ 5 : ตรวจสอบข้อมูล</div>
+            <div class="text-muted small">กรุณาตรวจสอบความถูกต้องก่อนยืนยันบันทึกข้อมูล</div>`;
+        }
+        const now = getNowDate();
+        bodyBox.innerHTML = `
+            <div class="bg-light border rounded-3 p-3 small">
+                <div class="mb-2"><strong>กลุ่มงาน:</strong> ${wizardState.department}</div>
+                <div class="mb-2"><strong>ชื่อ-สกุล:</strong> ${wizardState.fullname}</div>
+                <div class="mb-2"><strong>ประเภทปฏิบัติงาน:</strong> ${wizardState.workType}</div>
+                <div class="mb-2"><strong>ประเภทปฏิบัติราชการ:</strong> ${wizardState.dutyType || '-'}</div>
+                <div class="mb-2"><strong>หมายเหตุ:</strong> ${wizardState.note || '-'}</div>
+                <div><strong>วันที่/เวลาบันทึก:</strong> ${formatThaiDate(now)} เวลา ${formatThaiTime(now)}</div>
+            </div>
+        `;
+    }
+}
+
+async function handleNextOrSubmit(container) {
+    if (currentStep === 1) {
+        const sel = document.getElementById('wfhDeptSelect');
+        wizardState.department = sel ? sel.value.trim() : wizardState.department;
+        if (!wizardState.department) {
+            await showToastAlert({ icon: 'warning', title: 'กรุณาเลือกกลุ่มงาน', text: 'โปรดเลือกกลุ่มงานก่อนกดถัดไปครับ' });
+            return;
+        }
+        renderStep(2);
         return;
     }
 
-    if (!payload.fullname) {
-        await showAlert({
-            icon: 'warning',
-            title: 'กรุณาระบุชื่อ-สกุล',
-            text: 'โปรดเลือกหรือกรอกชื่อ-สกุลบุคลากรครับ'
-        });
+    if (currentStep === 2) {
+        const staffSel = document.getElementById('wfhStaffSelect');
+        const customInp = document.getElementById('wfhCustomName');
+        const chosen = (customInp && customInp.value.trim()) || (staffSel && staffSel.value.trim()) || wizardState.fullname;
+        wizardState.fullname = chosen;
+        if (!wizardState.fullname) {
+            await showToastAlert({ icon: 'warning', title: 'กรุณาเลือกหรือกรอกชื่อ-สกุล', text: 'โปรดระบุชื่อผู้ปฏิบัติงานก่อนกดถัดไปครับ' });
+            return;
+        }
+        renderStep(3);
         return;
     }
 
-    const submitBtn = document.getElementById('btnSubmit') ||
-        document.getElementById('submitBtn') ||
-        document.querySelector('button[type="submit"]');
-
-    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
-    if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>กำลังบันทึกข้อมูล...';
+    if (currentStep === 3) {
+        const checked = bodyBoxCheckedWorkType();
+        if (checked) wizardState.workType = checked;
+        if (!wizardState.workType) {
+            await showToastAlert({ icon: 'warning', title: 'กรุณาเลือกประเภทปฏิบัติงาน', text: 'โปรดเลือกประเภทปฏิบัติงานก่อนกดถัดไปครับ' });
+            return;
+        }
+        renderStep(4);
+        return;
     }
+
+    if (currentStep === 4) {
+        const dutyEl = document.getElementById('wfhDutySelect');
+        const noteEl = document.getElementById('wfhNoteInput');
+        if (dutyEl) wizardState.dutyType = dutyEl.value.trim();
+        if (noteEl) wizardState.note = noteEl.value.trim();
+        if (!wizardState.dutyType && !wizardState.note) {
+            await showToastAlert({ icon: 'warning', title: 'กรุณาระบุประเภทหรือรายละเอียดการปฏิบัติราชการ', text: 'โปรดเลือกประเภทปฏิบัติราชการหรือกรอกรายละเอียดงานครับ' });
+            return;
+        }
+        renderStep(5);
+        return;
+    }
+
+    if (currentStep === 5) {
+        await submitFinalRecord(container);
+    }
+}
+
+function bodyBoxCheckedWorkType() {
+    const r = document.querySelector('input[name="wfhWorkTypeRadio"]:checked');
+    return r ? r.value : '';
+}
+
+async function submitFinalRecord(container) {
+    const nextBtn = findNextButton(container);
+    const prevBtn = findPrevButton(container);
+    const oldHtml = nextBtn ? nextBtn.innerHTML : '';
+
+    if (nextBtn) {
+        nextBtn.disabled = true;
+        nextBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>กำลังบันทึก...';
+    }
+    if (prevBtn) prevBtn.disabled = true;
+
+    const now = getNowDate();
+    const payload = {
+        action: 'saveRecord',
+        department: wizardState.department,
+        fullname: wizardState.fullname,
+        work_type: wizardState.workType,
+        duty_type: wizardState.dutyType,
+        note: wizardState.note,
+        record_date: formatThaiDate(now),
+        record_time: formatThaiTime(now),
+        client_timestamp: now.toISOString()
+    };
 
     try {
-        // ใช้ text/plain เพื่อเลี่ยง CORS Preflight (OPTIONS) ที่ Google Apps Script ไม่รองรับ
-        const response = await fetch(GAS_WEB_APP_URL, {
+        const resp = await fetch(GAS_WEB_APP_URL, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'text/plain;charset=utf-8'
-            },
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload),
             redirect: 'follow'
         });
 
-        let resultData = null;
+        let resJson = null;
         try {
-            resultData = await response.json();
+            resJson = await resp.json();
         } catch (_) {
-            resultData = { status: response.ok ? 'success' : 'error' };
+            resJson = { status: resp.ok ? 'success' : 'error' };
         }
 
-        if (resultData && resultData.status === 'error') {
-            throw new Error(resultData.message || 'เซิร์ฟเวอร์ปฏิเสธการบันทึกข้อมูล');
+        if (resJson && resJson.status === 'error') {
+            throw new Error(resJson.message || 'บันทึกข้อมูลไม่สำเร็จ');
         }
 
-        const savedDate = (resultData && resultData.record_date) || payload.record_date;
-        const savedTime = (resultData && resultData.record_time) || payload.record_time;
-
-        await showAlert({
+        await showToastAlert({
             icon: 'success',
-            title: 'บันทึกข้อมูลสำเร็จ',
-            html: `
-                <div class="text-start small mt-2">
-                    <div><strong>กลุ่มงาน:</strong> ${payload.department}</div>
-                    <div><strong>ชื่อ-สกุล:</strong> ${payload.fullname}</div>
-                    <div><strong>วันที่บันทึก:</strong> ${savedDate}</div>
-                    <div><strong>เวลาที่บันทึก:</strong> ${savedTime}</div>
-                </div>
-            `
+            title: 'บันทึกข้อมูลเรียบร้อยแล้ว',
+            html: `<div class="text-start small mt-2">
+                <div><strong>กลุ่มงาน:</strong> ${payload.department}</div>
+                <div><strong>ชื่อ-สกุล:</strong> ${payload.fullname}</div>
+                <div><strong>วันที่/เวลา:</strong> ${(resJson && resJson.record_date) || payload.record_date} ${(resJson && resJson.record_time) || payload.record_time}</div>
+            </div>`
         });
 
-        const formEl = document.getElementById('attendanceForm') ||
-            document.getElementById('wfhForm') ||
-            document.querySelector('form');
-        if (formEl) {
-            formEl.reset();
-            populateDepartmentDropdown();
-            updateLiveClockDisplay();
-        }
+        wizardState.department = '';
+        wizardState.fullname = '';
+        wizardState.workType = '';
+        wizardState.dutyType = '';
+        wizardState.note = '';
+        renderStep(1);
     } catch (err) {
-        await showAlert({
+        await showToastAlert({
             icon: 'error',
-            title: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล',
-            text: err && err.message ? err.message : 'Failed to fetch'
+            title: 'ไม่สามารถบันทึกข้อมูลได้',
+            text: err && err.message ? err.message : 'เกิดข้อผิดพลาดในการเชื่อมต่อ'
         });
     } finally {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalBtnHtml;
+        if (nextBtn) {
+            nextBtn.disabled = false;
+            nextBtn.innerHTML = oldHtml;
         }
+        if (prevBtn) prevBtn.disabled = false;
     }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    populateDepartmentDropdown();
-    updateLiveClockDisplay();
-    syncServerTimeFromEndpoint();
+    updateClockDisplay();
+    syncServerClock();
+    setInterval(updateClockDisplay, 1000);
+    setInterval(syncServerClock, 5 * 60 * 1000);
 
-    setInterval(updateLiveClockDisplay, 1000);
-    setInterval(syncServerTimeFromEndpoint, 5 * 60 * 1000);
+    const container = findStepContainer();
+    renderStep(1);
 
-    const deptSelect = getDepartmentSelectEl();
-    if (deptSelect) {
-        deptSelect.addEventListener('change', (e) => {
-            populateStaffForDepartment(e.target.value);
+    const nextBtn = findNextButton(container);
+    if (nextBtn) {
+        nextBtn.type = 'button';
+        nextBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            handleNextOrSubmit(container);
         });
-        if (deptSelect.value) {
-            populateStaffForDepartment(deptSelect.value);
-        }
-    }
-
-    const formEl = document.getElementById('attendanceForm') ||
-        document.getElementById('wfhForm') ||
-        document.querySelector('form');
-
-    if (formEl) {
-        formEl.addEventListener('submit', submitAttendanceForm);
-    } else {
-        const submitBtn = document.getElementById('btnSubmit') || document.getElementById('submitBtn');
-        if (submitBtn) {
-            submitBtn.addEventListener('click', submitAttendanceForm);
-        }
     }
 });
