@@ -22,6 +22,7 @@ let scanRecords = [];
 let staffRecords = [];
 let unifiedRecords = [];
 let activeTab = 'unified';
+let selectedStaffDept = '';
 let currentVisibleRows = [];
 
 function escapeHtml(str) {
@@ -231,57 +232,145 @@ function getCombinedWfhAndGrayRecords() {
     return [...fromWfh, ...fromGray];
 }
 
-function buildDepartmentStaffSummary() {
-    const deptNamesMap = new Map();
+function getDepartmentMembersWithStatus(targetDept, dateFilterRaw = '', dateFilterKey = '') {
+    const dept = String(targetDept || '').trim();
+    const peopleMap = new Map();
 
-    TARGET_DEPARTMENTS.forEach(dept => {
-        deptNamesMap.set(dept, new Set());
-    });
-
-    const addPersonToDept = (deptRaw, fullnameRaw) => {
-        const dept = String(deptRaw || '').trim();
-        const cleanPerson = normalizePersonName(fullnameRaw);
-        if (!dept || !cleanPerson) return;
-
-        if (!deptNamesMap.has(dept)) {
-            deptNamesMap.set(dept, new Set());
+    const ensurePerson = (fullnameRaw, deptRaw) => {
+        const cleanName = normalizePersonName(fullnameRaw);
+        if (!cleanName) return null;
+        if (!peopleMap.has(cleanName)) {
+            peopleMap.set(cleanName, {
+                fullname: String(fullnameRaw || cleanName).trim(),
+                cleanName: cleanName,
+                department: String(deptRaw || dept || '-').trim(),
+                latestDate: '-',
+                latestDateKey: '',
+                statusBadge: '<span class="badge bg-light text-dark border">ยังไม่พบข้อมูลการปฏิบัติงาน</span>',
+                statusText: 'ยังไม่พบข้อมูลการปฏิบัติงาน',
+                detailText: '-'
+            });
         }
-        deptNamesMap.get(dept).add(cleanPerson);
+        return peopleMap.get(cleanName);
     };
 
-    staffRecords.forEach(s => addPersonToDept(s.department, s.fullname));
-    wfhRecords.forEach(r => addPersonToDept(r.department, r.fullname));
-    scanRecords.forEach(r => addPersonToDept(r.scan_group, r.fullname));
+    // 1. ใส่รายชื่อจากฐานข้อมูลบุคลากร (ถ้ามี)
+    staffRecords.forEach(s => {
+        if (String(s.department || '').trim() === dept) {
+            ensurePerson(s.fullname, s.department);
+        }
+    });
 
-    return Array.from(deptNamesMap.entries()).map(([department, peopleSet], index) => ({
-        order: index + 1,
-        department: department,
-        staff_count: peopleSet.size,
-        members_preview: Array.from(peopleSet).join(', ') || '-'
-    }));
+    // 2. เติมรายชื่อและสถานะล่าสุดจาก unifiedRecords ของกลุ่มงานนั้น
+    unifiedRecords.forEach(rec => {
+        if (String(rec.department || '').trim() !== dept) return;
+
+        if (dateFilterRaw) {
+            const dLower = String(rec.date || '').toLowerCase();
+            const matchD = dLower.includes(dateFilterRaw.toLowerCase()) ||
+                (dateFilterKey && rec.dateKey && rec.dateKey.includes(dateFilterKey));
+            if (!matchD) return;
+        }
+
+        const person = ensurePerson(rec.fullname, rec.department);
+        if (!person) return;
+
+        // อัปเดตเป็นรายการล่าสุด (หรือรายการที่มีข้อมูลจริง)
+        const shouldUpdate =
+            person.latestDate === '-' ||
+            (rec.dateKey && (!person.latestDateKey || rec.dateKey >= person.latestDateKey)) ||
+            person.statusText === 'ยังไม่พบข้อมูลการปฏิบัติงาน';
+
+        if (shouldUpdate) {
+            person.fullname = rec.fullname || person.fullname;
+            person.latestDate = rec.date || '-';
+            person.latestDateKey = rec.dateKey || '';
+            person.statusBadge = rec.statusBadge;
+            person.statusText = rec.statusText;
+            person.detailText = rec.hasWfh
+                ? (rec.duty_type !== '-' ? rec.duty_type : rec.wfh_type)
+                : (rec.scan_note !== '-' ? rec.scan_note : `${rec.scan_in} - ${rec.scan_out}`);
+        }
+    });
+
+    return Array.from(peopleMap.values());
+}
+
+function buildDepartmentStaffSummary() {
+    return TARGET_DEPARTMENTS.map((department, index) => {
+        const members = getDepartmentMembersWithStatus(department);
+        return {
+            order: index + 1,
+            department: department,
+            staff_count: members.length,
+            members_preview: members.map(m => m.fullname).join(', ') || '-'
+        };
+    });
 }
 
 function updateSummaryCards() {
     const combinedWfhCount = getCombinedWfhAndGrayRecords().length;
     const deptSummary = buildDepartmentStaffSummary();
-
     const totalStaffCount = deptSummary.reduce((sum, item) => sum + item.staff_count, 0);
 
     document.getElementById('statWfhCount').textContent = combinedWfhCount.toLocaleString('th-TH');
     document.getElementById('statScanCount').textContent = scanRecords.length.toLocaleString('th-TH');
-    document.getElementById('statDeptCount').textContent = deptSummary.length.toLocaleString('th-TH');
+    document.getElementById('statDeptCount').textContent = TARGET_DEPARTMENTS.length.toLocaleString('th-TH');
     document.getElementById('statStaffCount').textContent = totalStaffCount.toLocaleString('th-TH');
 
     const select = document.getElementById('filterDepartment');
     const currentVal = select.value;
-    select.innerHTML = '<option value="">-- ทุกกลุ่มงาน --</option>';
-    deptSummary.map(d => d.department).forEach(dept => {
+    select.innerHTML = '<option value="">-- ทุกกลุ่มงาน (13 กลุ่มงาน) --</option>';
+    TARGET_DEPARTMENTS.forEach(dept => {
         const opt = document.createElement('option');
         opt.value = dept;
         opt.textContent = dept;
         if (dept === currentVal) opt.selected = true;
         select.appendChild(opt);
     });
+}
+
+function syncStaffDropdownBar() {
+    const thead = document.getElementById('recordsTableHead');
+    if (!thead || !thead.parentElement) return;
+
+    let bar = document.getElementById('staffDeptDropdownBar');
+    if (activeTab !== 'staff') {
+        if (bar) bar.remove();
+        return;
+    }
+
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'staffDeptDropdownBar';
+        bar.className = 'p-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2';
+        bar.innerHTML = `
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                <label for="staffGroupDropdown" class="fw-semibold text-dark mb-0">
+                    <i class="bi bi-funnel-fill me-1 text-primary"></i>เลือกกลุ่มงาน:
+                </label>
+                <select id="staffGroupDropdown" class="form-select" style="max-width: 440px;">
+                    <option value="">-- เลือกกลุ่มงานเพื่อดูสมาชิกและสถานะการทำงาน --</option>
+                    ${TARGET_DEPARTMENTS.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}
+                </select>
+            </div>
+            <div id="staffGroupQuickInfo" class="small text-muted"></div>
+        `;
+        thead.parentElement.insertBefore(bar, thead);
+
+        const dropdown = document.getElementById('staffGroupDropdown');
+        dropdown.addEventListener('change', (e) => {
+            selectedStaffDept = e.target.value;
+            const topFilter = document.getElementById('filterDepartment');
+            if (topFilter) topFilter.value = selectedStaffDept;
+            renderActiveView();
+        });
+    }
+
+    const dropdown = document.getElementById('staffGroupDropdown');
+    if (dropdown && dropdown.value !== selectedStaffDept) {
+        dropdown.value = selectedStaffDept;
+    }
 }
 
 function setActiveTabUI(tabName) {
@@ -307,6 +396,8 @@ function setActiveTabUI(tabName) {
 }
 
 function renderActiveView() {
+    syncStaffDropdownBar();
+
     const keyword = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
     const dept = (document.getElementById('filterDepartment')?.value || '').trim();
     const dateFilterRaw = (document.getElementById('filterDate')?.value || '').trim();
@@ -450,39 +541,92 @@ function renderActiveView() {
         `).join('');
 
     } else if (activeTab === 'staff') {
-        titleEl.innerHTML = '<i class="bi bi-people-fill me-2 text-primary"></i>รายชื่อกลุ่มงานและจำนวนบุคลากรทั้งหมด (13 กลุ่มงาน)';
-        thead.innerHTML = `
-            <tr>
-                <th class="ps-3">ลำดับ</th>
-                <th>กลุ่มงาน</th>
-                <th>จำนวนบุคลากร</th>
-                <th class="pe-3">รายชื่อบุคลากรในกลุ่ม</th>
-            </tr>
-        `;
+        const activeGroup = selectedStaffDept || dept;
+        const infoEl = document.getElementById('staffGroupQuickInfo');
 
-        const deptSummary = buildDepartmentStaffSummary();
-        const filtered = deptSummary.filter(r => {
-            const matchDept = !dept || String(r.department || '').trim() === dept;
-            const matchKeyword = !keyword ||
-                String(r.department || '').toLowerCase().includes(keyword) ||
-                String(r.members_preview || '').toLowerCase().includes(keyword);
-            return matchDept && matchKeyword;
-        });
+        if (!activeGroup) {
+            titleEl.innerHTML = '<i class="bi bi-people-fill me-2 text-primary"></i>บุคลากรและสถานะการทำงาน (13 กลุ่มงาน)';
+            if (infoEl) infoEl.textContent = 'เลือกกลุ่มงานจาก Dropdown เพื่อดูสมาชิกและสถานะการทำงานรายบุคคล';
 
-        currentVisibleRows = filtered;
-        badgeEl.textContent = `${filtered.length.toLocaleString('th-TH')} กลุ่ม`;
+            thead.innerHTML = `
+                <tr>
+                    <th class="ps-3">ลำดับ</th>
+                    <th>กลุ่มงาน</th>
+                    <th>จำนวนบุคลากร</th>
+                    <th class="pe-3">รายชื่อบุคลากรในกลุ่ม</th>
+                </tr>
+            `;
 
-        if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-5 text-muted">ไม่พบกลุ่มงานตามเงื่อนไขที่ค้นหา</td></tr>';
+            const deptSummary = buildDepartmentStaffSummary().filter(r => {
+                return !keyword ||
+                    String(r.department || '').toLowerCase().includes(keyword) ||
+                    String(r.members_preview || '').toLowerCase().includes(keyword);
+            });
+
+            currentVisibleRows = deptSummary;
+            badgeEl.textContent = `${deptSummary.length} กลุ่มงาน`;
+
+            tbody.innerHTML = deptSummary.map((r, i) => `
+                <tr class="staff-dept-row" data-dept="${escapeHtml(r.department)}" style="cursor: pointer;" title="คลิกเพื่อดูสมาชิกและสถานะของกลุ่มนี้">
+                    <td class="ps-3 fw-semibold">${i + 1}</td>
+                    <td class="fw-semibold text-primary">${escapeHtml(r.department)}</td>
+                    <td><span class="badge bg-primary">${r.staff_count.toLocaleString('th-TH')} คน</span></td>
+                    <td class="pe-3 text-muted">${escapeHtml(r.members_preview)}</td>
+                </tr>
+            `).join('');
+
+            tbody.querySelectorAll('.staff-dept-row').forEach(tr => {
+                tr.addEventListener('click', () => {
+                    selectedStaffDept = tr.getAttribute('data-dept') || '';
+                    const topFilter = document.getElementById('filterDepartment');
+                    if (topFilter) topFilter.value = selectedStaffDept;
+                    renderActiveView();
+                });
+            });
             return;
         }
 
-        tbody.innerHTML = filtered.map((r, i) => `
+        // เมื่อเลือกกลุ่มงานแล้ว -> แสดงสมาชิกของกลุ่มนั้นๆ พร้อมสถานะการทำงานของแต่ละคน
+        titleEl.innerHTML = `<i class="bi bi-person-badge-fill me-2 text-primary"></i>สมาชิกและสถานะการทำงาน — ${escapeHtml(activeGroup)}`;
+
+        const members = getDepartmentMembersWithStatus(activeGroup, dateFilterRaw, dateFilterKey).filter(m => {
+            return !keyword ||
+                String(m.fullname || '').toLowerCase().includes(keyword) ||
+                String(m.statusText || '').toLowerCase().includes(keyword) ||
+                String(m.detailText || '').toLowerCase().includes(keyword);
+        });
+
+        if (infoEl) {
+            infoEl.innerHTML = `กลุ่มนี้มี <strong class="text-primary">${members.length}</strong> คน`;
+        }
+
+        thead.innerHTML = `
+            <tr>
+                <th class="ps-3">ลำดับ</th>
+                <th>ชื่อ-สกุล</th>
+                <th>กลุ่มงาน</th>
+                <th>วันที่ล่าสุด</th>
+                <th>สถานะการทำงาน</th>
+                <th class="pe-3">รายละเอียด / หมายเหตุ</th>
+            </tr>
+        `;
+
+        currentVisibleRows = members;
+        badgeEl.textContent = `${members.length.toLocaleString('th-TH')} คน`;
+
+        if (!members.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-5 text-muted">ยังไม่มีรายชื่อสมาชิกในกลุ่มงานนี้</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = members.map((m, i) => `
             <tr>
                 <td class="ps-3 fw-semibold">${i + 1}</td>
-                <td class="fw-semibold text-dark">${escapeHtml(r.department)}</td>
-                <td><span class="badge bg-primary">${r.staff_count.toLocaleString('th-TH')} คน</span></td>
-                <td class="pe-3 text-muted">${escapeHtml(r.members_preview)}</td>
+                <td class="fw-semibold text-dark">${escapeHtml(m.fullname)}</td>
+                <td>${escapeHtml(m.department)}</td>
+                <td>${escapeHtml(m.latestDate)}</td>
+                <td>${m.statusBadge}</td>
+                <td class="pe-3 text-muted">${escapeHtml(m.detailText)}</td>
             </tr>
         `).join('');
     }
@@ -592,7 +736,7 @@ function exportCurrentTabToCsv() {
         return;
     }
 
-    const keys = Object.keys(currentVisibleRows[0]).filter(k => !['statusBadge', 'hasWfh', 'hasScan', 'dateKey', 'isGray'].includes(k));
+    const keys = Object.keys(currentVisibleRows[0]).filter(k => !['statusBadge', 'hasWfh', 'hasScan', 'dateKey', 'isGray', 'cleanName', 'latestDateKey'].includes(k));
     const csvLines = [
         keys.join(','),
         ...currentVisibleRows.map(row => keys.map(k => `"${String(row[k] || '').replace(/"/g, '""')}"`).join(','))
@@ -624,6 +768,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (staffCard) {
         staffCard.style.cursor = 'pointer';
         staffCard.addEventListener('click', () => {
+            selectedStaffDept = (document.getElementById('filterDepartment')?.value || '').trim();
             setActiveTabUI('staff');
             renderActiveView();
             document.getElementById('recordsTableHead')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -633,6 +778,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnRefreshData')?.addEventListener('click', loadAllDashboardData);
     document.getElementById('btnExportCsv')?.addEventListener('click', exportCurrentTabToCsv);
     document.getElementById('searchInput')?.addEventListener('input', renderActiveView);
-    document.getElementById('filterDepartment')?.addEventListener('change', renderActiveView);
+    document.getElementById('filterDepartment')?.addEventListener('change', (e) => {
+        selectedStaffDept = e.target.value;
+        renderActiveView();
+    });
     document.getElementById('filterDate')?.addEventListener('input', renderActiveView);
 });
