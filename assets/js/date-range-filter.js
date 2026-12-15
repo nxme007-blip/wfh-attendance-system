@@ -1,4 +1,20 @@
 (function () {
+    const FULL_DEPARTMENTS = [
+        'กลุ่มบริหารทั่วไป',
+        'กลุ่มพัฒนาองค์กร',
+        'กลุ่มยุทธศาสตร์และแผนงาน',
+        'กลุ่มพัฒนานวัตกรรมและวิจัย',
+        'กลุ่มสื่อสารความเสี่ยงโรคและภัยสุขภาพ',
+        'กลุ่มระบาดวิทยาและตอบโต้ภาวะฉุกเฉินทางสาธารณสุข',
+        'กลุ่มโรคติดต่อ',
+        'กลุ่มโรคติดต่อเรื้อรัง',
+        'กลุ่มโรคไม่ติดต่อ',
+        'กลุ่มโรคจากการประกอบอาชีพและสิ่งแวดล้อม',
+        'กลุ่มโรคติดต่อนำโดยแมลง',
+        'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.1 จังหวัดกำแพงเพชร',
+        'ศูนย์ควบคุมโรคติดต่อนำโดยแมลงที่ 3.2 จังหวัดนครสวรรค์'
+    ];
+
     const THAI_MONTHS = {
         'มกราคม': '01', 'ม.ค.': '01',
         'กุมภาพันธ์': '02', 'ก.พ.': '02',
@@ -21,6 +37,23 @@
 
     let startDateIso = '';
     let endDateIso = '';
+
+    function ensureAllDepartmentsInSelect() {
+        const deptSelect = document.getElementById('filterDept') ||
+            document.querySelector('select[id*="dept" i], select[id*="group" i], select[name*="dept" i], select[name*="group" i]');
+        if (!deptSelect || deptSelect.tagName !== 'SELECT') return;
+
+        const existingValues = new Set(Array.from(deptSelect.options).map((opt) => opt.value.trim()));
+        FULL_DEPARTMENTS.forEach((dept) => {
+            if (!existingValues.has(dept)) {
+                const opt = document.createElement('option');
+                opt.value = dept;
+                opt.textContent = dept;
+                deptSelect.appendChild(opt);
+                existingValues.add(dept);
+            }
+        });
+    }
 
     function parseDateToIso(raw) {
         const s = String(raw || '').trim();
@@ -136,7 +169,18 @@
         const rowEl = dateCol ? dateCol.closest('.row') : null;
         if (!rowEl) return;
 
-        const cols = Array.from(rowEl.children).filter((el) => el.classList && el.classList.contains('col-md-2') || el.classList.contains('col-md-3') || el.classList.contains('col-md-4') || el.classList.contains('col-md-5') || el.classList.contains('col-md-6'));
+        const cols = Array.from(rowEl.children).filter((el) =>
+            el.classList && (
+                el.classList.contains('col-md-2') ||
+                el.classList.contains('col-md-3') ||
+                el.classList.contains('col-md-4') ||
+                el.classList.contains('col-md-5') ||
+                el.classList.contains('col-md-6') ||
+                el.classList.contains('col-lg-3') ||
+                el.classList.contains('col-lg-4') ||
+                el.classList.contains('col-lg-5')
+            )
+        );
         if (cols.length === 3) {
             cols[0].className = 'col-12 col-lg-4';
             cols[1].className = 'col-12 col-lg-3';
@@ -145,6 +189,8 @@
     }
 
     function upgradeDateFieldToRange() {
+        ensureAllDepartmentsInSelect();
+
         const origDateInput = document.getElementById('filterDate');
         if (!origDateInput || origDateInput.dataset.rangeUpgraded === '1') return;
         origDateInput.dataset.rangeUpgraded = '1';
@@ -168,8 +214,8 @@
                 <input type="date" id="rangeStartDate" class="form-control" style="min-width: 0; flex: 1 1 0;" title="ตั้งแต่วันที่">
                 <span class="text-muted small fw-semibold flex-shrink-0">ถึง</span>
                 <input type="date" id="rangeEndDate" class="form-control" style="min-width: 0; flex: 1 1 0;" title="ถึงวันที่">
-                <button type="button" id="btnClearDateRange" class="btn btn-outline-secondary flex-shrink-0 px-2" title="ล้างช่วงวันที่">
-                    <i class="bi bi-x-lg"></i>×
+                <button type="button" id="btnClearDateRange" class="btn btn-outline-danger flex-shrink-0 px-2 fw-bold" title="ล้างช่วงวันที่" aria-label="ล้างช่วงวันที่">
+                    ×
                 </button>
             </div>
             <div id="rangeSummaryBadge" class="small text-primary fw-semibold mt-1" style="min-height: 18px;"></div>
