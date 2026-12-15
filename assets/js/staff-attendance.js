@@ -1,8 +1,4 @@
 (function () {
-    const ENDPOINT_URL = (typeof GAS_WEB_APP_URL !== 'undefined' && GAS_WEB_APP_URL)
-        ? GAS_WEB_APP_URL
-        : 'https://script.google.com/macros/s/AKfycbwSaPIcqsXNndWxplKOhUo3mkOEDtREpfKwL1H-sihIFQUoK_-C_rmGY9TTXhnFIPNB/exec';
-
     const MASTER_STAFF_BY_DEPT = {
         'กลุ่มบริหารทั่วไป': [
             'นางนงเยาว์ ปานพิม', 'นางสาวศิริพร กวินธัญสิริ', 'นายโกสินทร์ แสงแก้ว', 'นางสาวนภสวรรณ มากบุญ',
@@ -95,16 +91,6 @@
         }).format(dt);
     }
 
-    function formatNowTimeBangkok() {
-        return new Intl.DateTimeFormat('th-TH', {
-            timeZone: 'Asia/Bangkok',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false
-        }).format(new Date()) + ' น.';
-    }
-
     function normalizeNameKey(name) {
         return String(name || '')
             .replace(/^(ว่าที่ร้อยตรี|ว่าที่\s*ร\.ต\.|พ\.อ\.อ\.|ดร\.|นพ\.|พญ\.|นาย|นางสาว|นาง|น\.ส\.)\s*/g, '')
@@ -167,8 +153,7 @@
                 list.push({
                     fullname: fullname,
                     cleanName: key,
-                    department: dept,
-                    position: 'บุคลากรสังกัดกลุ่มงาน'
+                    department: dept
                 });
             });
         });
@@ -181,8 +166,7 @@
                 list.push({
                     fullname: s.fullname || key,
                     cleanName: key,
-                    department: s.department || '-',
-                    position: s.position || 'บุคลากรสังกัดกลุ่มงาน'
+                    department: s.department || '-'
                 });
             });
         }
@@ -190,26 +174,14 @@
         return list;
     }
 
-    function getAttendanceMapForDate(targetIsoDate) {
-        const signMap = new Map();
-
-        const recordSign = (fullname, timeStr, sourceLabel) => {
-            const key = normalizeNameKey(fullname);
-            if (!key) return;
-            const prev = signMap.get(key);
-            if (!prev || (prev.time === '-' && timeStr && timeStr !== '-')) {
-                signMap.set(key, {
-                    signed: true,
-                    time: (timeStr && timeStr !== '-') ? timeStr : 'บันทึกแล้ว',
-                    source: sourceLabel
-                });
-            }
-        };
+    function getPresentSetForDate(targetIsoDate) {
+        const presentSet = new Set();
 
         if (Array.isArray(window.wfhRecords)) {
             window.wfhRecords.forEach((r) => {
                 if (parseAnyDateToIso(r.record_date) === targetIsoDate) {
-                    recordSign(r.fullname, r.record_time, 'WFH/ราชการ');
+                    const key = normalizeNameKey(r.fullname);
+                    if (key) presentSet.add(key);
                 }
             });
         }
@@ -217,23 +189,20 @@
         if (Array.isArray(window.scanRecords)) {
             window.scanRecords.forEach((r) => {
                 if (parseAnyDateToIso(r.scan_date) === targetIsoDate) {
-                    const t = (r.time_in && r.time_in !== '-' && r.time_in !== '---')
-                        ? r.time_in
-                        : (r.time_out && r.time_out !== '-' && r.time_out !== '---' ? r.time_out : 'สแกนนิ้ว');
-                    recordSign(r.fullname, t, 'สแกนนิ้ว');
+                    const key = normalizeNameKey(r.fullname);
+                    if (key) presentSet.add(key);
                 }
             });
         }
 
-        return signMap;
+        return presentSet;
     }
 
     let selectedDateIso = getTodayIsoBangkok();
     let selectedDept = '';
-    let selectedStatusFilter = 'all';
+    let selectedStatusFilter = 'all'; // 'all' | 'present' | 'absent'
     let searchQuery = '';
     let isStaffPageOpen = false;
-    let currentFilteredRows = [];
 
     function ensureStaffPageContainer() {
         let pageEl = document.getElementById('staffDirectoryPageView');
@@ -241,7 +210,7 @@
 
         pageEl = document.createElement('section');
         pageEl.id = 'staffDirectoryPageView';
-        pageEl.className = 'container-fluid py-3';
+        pageEl.className = 'container py-3';
         pageEl.style.display = 'none';
 
         const depts = Object.keys(MASTER_STAFF_BY_DEPT);
@@ -250,7 +219,7 @@
                 <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
                         <h4 class="fw-bold mb-1 text-dark">
-                            <i class="bi bi-people-fill me-2 text-primary"></i>รายชื่อบุคลากรและการลงชื่อปฏิบัติงาน
+                            <i class="bi bi-people-fill me-2 text-primary"></i>สถานะการปฏิบัติงานบุคลากร
                         </h4>
                         <div class="text-muted small" id="staffPageDateSubtitle">ประจำวันที่ ...</div>
                     </div>
@@ -272,23 +241,23 @@
                 <div class="col-12 col-sm-6 col-xl-3">
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-body">
-                            <div class="text-muted small mb-1">จำนวนผู้ลงชื่อแล้ว</div>
-                            <div class="fs-3 fw-bold text-success" id="spSignedCount">0</div>
+                            <div class="text-muted small mb-1">มาปฏิบัติงาน</div>
+                            <div class="fs-3 fw-bold text-success" id="spPresentCount">0</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-12 col-sm-6 col-xl-3">
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-body">
-                            <div class="text-muted small mb-1">จำนวนผู้ยังไม่ได้ลงชื่อ</div>
-                            <div class="fs-3 fw-bold text-danger" id="spUnsignedCount">0</div>
+                            <div class="text-muted small mb-1">ไม่มา / ยังไม่พบข้อมูล</div>
+                            <div class="fs-3 fw-bold text-danger" id="spAbsentCount">0</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-12 col-sm-6 col-xl-3">
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-body">
-                            <div class="text-muted small mb-1">เปอร์เซ็นต์การลงชื่อปฏิบัติงาน</div>
+                            <div class="text-muted small mb-1">เปอร์เซ็นต์ที่มาปฏิบัติงาน</div>
                             <div class="fs-3 fw-bold text-primary" id="spPercentCount">0%</div>
                         </div>
                     </div>
@@ -299,7 +268,7 @@
                 <div class="card-body">
                     <div class="row g-2 align-items-end">
                         <div class="col-12 col-md-4">
-                            <label for="spSearchInput" class="form-label small fw-semibold">ค้นหาชื่อ-นามสกุลพนักงาน</label>
+                            <label for="spSearchInput" class="form-label small fw-semibold">ค้นหาชื่อ-นามสกุล</label>
                             <input type="text" id="spSearchInput" class="form-control" placeholder="พิมพ์ชื่อหรือนามสกุล...">
                         </div>
                         <div class="col-12 col-md-3">
@@ -310,11 +279,11 @@
                             </select>
                         </div>
                         <div class="col-12 col-md-3">
-                            <label for="spStatusSelect" class="form-label small fw-semibold">สถานะการลงชื่อ</label>
+                            <label for="spStatusSelect" class="form-label small fw-semibold">สถานะการปฏิบัติงาน</label>
                             <select id="spStatusSelect" class="form-select">
                                 <option value="all">ทั้งหมด</option>
-                                <option value="signed">เฉพาะผู้ลงชื่อแล้ว</option>
-                                <option value="unsigned">เฉพาะผู้ยังไม่ได้ลงชื่อ</option>
+                                <option value="present">มา</option>
+                                <option value="absent">ไม่มา</option>
                             </select>
                         </div>
                         <div class="col-12 col-md-2">
@@ -331,13 +300,9 @@
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="ps-3" style="width: 70px;">ลำดับ</th>
-                                    <th>ชื่อ-นามสกุลพนักงาน</th>
-                                    <th>กลุ่มงาน</th>
-                                    <th>ตำแหน่ง</th>
-                                    <th>สถานะการลงชื่อปฏิบัติงาน</th>
-                                    <th>เวลาที่ลงชื่อ</th>
-                                    <th class="pe-3 text-center" style="width: 170px;">ปุ่มลงชื่อปฏิบัติงาน</th>
+                                    <th class="ps-3" style="width: 80px;">ลำดับ</th>
+                                    <th>ชื่อ-นามสกุล</th>
+                                    <th class="pe-3 text-end" style="width: 180px;">สถานะการปฏิบัติงาน</th>
                                 </tr>
                             </thead>
                             <tbody id="spTableBody"></tbody>
@@ -402,111 +367,9 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    async function handleStaffSignIn(staffItem, buttonEl) {
-        const todayIso = getTodayIsoBangkok();
-        if (selectedDateIso !== todayIso) {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'ลงชื่อได้เฉพาะวันที่ปัจจุบัน',
-                    text: 'ไม่อนุญาตให้ลงชื่อย้อนหลังหรือล่วงหน้า กรุณาเลือกเป็นวันที่ปัจจุบัน',
-                    confirmButtonText: 'ตกลง',
-                    confirmButtonColor: '#0f294a'
-                });
-            }
-            return;
-        }
-
-        const currentMap = getAttendanceMapForDate(todayIso);
-        if (currentMap.has(staffItem.cleanName)) {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'info',
-                    title: 'ลงชื่อปฏิบัติงานแล้ววันนี้',
-                    text: `${staffItem.fullname} ได้ลงชื่อปฏิบัติงานในวันนี้แล้ว ไม่สามารถกดลงชื่อซ้ำได้`,
-                    confirmButtonText: 'ตกลง',
-                    confirmButtonColor: '#0f294a'
-                });
-            }
-            renderStaffDirectoryTable();
-            return;
-        }
-
-        const nowTimeText = formatNowTimeBangkok();
-        const nowDateText = formatThaiDateFromIso(todayIso);
-        const origHtml = buttonEl.innerHTML;
-        buttonEl.disabled = true;
-        buttonEl.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-
-        const payload = {
-            action: 'saveRecord',
-            department: staffItem.department,
-            fullname: staffItem.fullname,
-            work_type: 'ลงชื่อปฏิบัติงานประจำวัน',
-            duty_type: staffItem.position,
-            note: 'ลงชื่อผ่านหน้ารายชื่อบุคลากร',
-            record_date: nowDateText,
-            record_time: nowTimeText,
-            client_timestamp: new Date().toISOString()
-        };
-
-        try {
-            await fetch(ENDPOINT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(payload),
-                redirect: 'follow'
-            });
-
-            if (Array.isArray(window.wfhRecords)) {
-                window.wfhRecords.push({
-                    department: staffItem.department,
-                    fullname: staffItem.fullname,
-                    work_type: payload.work_type,
-                    duty_type: payload.duty_type,
-                    record_date: nowDateText,
-                    record_time: nowTimeText
-                });
-            }
-
-            if (typeof updateSummaryCards === 'function') {
-                updateSummaryCards();
-            }
-
-            renderStaffDirectoryTable();
-
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'success',
-                    title: 'ลงชื่อปฏิบัติงานสำเร็จ',
-                    html: `<div class="text-start small mt-2">
-                        <div><strong>ชื่อ-นามสกุล:</strong> ${escapeText(staffItem.fullname)}</div>
-                        <div><strong>กลุ่มงาน:</strong> ${escapeText(staffItem.department)}</div>
-                        <div><strong>วันที่:</strong> ${escapeText(nowDateText)}</div>
-                        <div><strong>เวลาที่ลงชื่อ:</strong> ${escapeText(nowTimeText)}</div>
-                    </div>`,
-                    confirmButtonText: 'ตกลง',
-                    confirmButtonColor: '#0f294a'
-                });
-            }
-        } catch (err) {
-            buttonEl.disabled = false;
-            buttonEl.innerHTML = origHtml;
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'บันทึกการลงชื่อไม่สำเร็จ',
-                    text: err && err.message ? err.message : 'เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล',
-                    confirmButtonText: 'ตกลง',
-                    confirmButtonColor: '#0f294a'
-                });
-            }
-        }
-    }
-
     function renderStaffDirectoryTable() {
         const masterList = buildMasterStaffList();
-        const signMap = getAttendanceMapForDate(selectedDateIso);
+        const presentSet = getPresentSetForDate(selectedDateIso);
         const todayIso = getTodayIsoBangkok();
         const isToday = selectedDateIso === todayIso;
 
@@ -519,81 +382,55 @@
 
         const subtitleEl = document.getElementById('staffPageDateSubtitle');
         if (subtitleEl) {
-            subtitleEl.textContent = `ประจำวันที่ ${formatThaiDateFromIso(selectedDateIso)}${isToday ? ' (วันนี้)' : ' (ตรวจสอบย้อนหลัง)'}`;
+            subtitleEl.textContent = `ประจำวันที่ ${formatThaiDateFromIso(selectedDateIso)}${isToday ? ' (วันนี้)' : ''}`;
         }
 
-        const enriched = masterList.map((person) => {
-            const info = signMap.get(person.cleanName);
-            return {
-                ...person,
-                signed: Boolean(info && info.signed),
-                signTime: info ? info.time : '-'
-            };
-        });
+        const enriched = masterList.map((person) => ({
+            ...person,
+            isPresent: presentSet.has(person.cleanName)
+        }));
 
         const totalAll = enriched.length;
-        const signedAll = enriched.filter((x) => x.signed).length;
-        const unsignedAll = totalAll - signedAll;
-        const pct = totalAll > 0 ? ((signedAll / totalAll) * 100).toFixed(1) : '0.0';
+        const presentAll = enriched.filter((x) => x.isPresent).length;
+        const absentAll = totalAll - presentAll;
+        const pct = totalAll > 0 ? ((presentAll / totalAll) * 100).toFixed(1) : '0.0';
 
         document.getElementById('spTotalCount').textContent = totalAll.toLocaleString('th-TH');
-        document.getElementById('spSignedCount').textContent = signedAll.toLocaleString('th-TH');
-        document.getElementById('spUnsignedCount').textContent = unsignedAll.toLocaleString('th-TH');
+        document.getElementById('spPresentCount').textContent = presentAll.toLocaleString('th-TH');
+        document.getElementById('spAbsentCount').textContent = absentAll.toLocaleString('th-TH');
         document.getElementById('spPercentCount').textContent = `${pct}%`;
 
-        currentFilteredRows = enriched.filter((item) => {
+        const filtered = enriched.filter((item) => {
             const matchName = !searchQuery || item.fullname.toLowerCase().includes(searchQuery);
             const matchDept = !selectedDept || item.department === selectedDept;
             const matchStatus =
                 selectedStatusFilter === 'all' ||
-                (selectedStatusFilter === 'signed' && item.signed) ||
-                (selectedStatusFilter === 'unsigned' && !item.signed);
+                (selectedStatusFilter === 'present' && item.isPresent) ||
+                (selectedStatusFilter === 'absent' && !item.isPresent);
             return matchName && matchDept && matchStatus;
         });
 
         const tbody = document.getElementById('spTableBody');
         if (!tbody) return;
 
-        if (!currentFilteredRows.length) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">ไม่พบข้อมูลบุคลากรตามเงื่อนไขที่เลือก</td></tr>';
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="3" class="text-center py-5 text-muted">ไม่พบรายชื่อตามเงื่อนไขที่เลือก</td></tr>';
             return;
         }
 
-        tbody.innerHTML = currentFilteredRows.map((row, idx) => {
-            const statusBadge = row.signed
-                ? '<span class="badge bg-success">ลงชื่อแล้ว</span>'
-                : '<span class="badge bg-secondary">ยังไม่ได้ลงชื่อ</span>';
-
-            let actionBtnHtml = '';
-            if (row.signed) {
-                actionBtnHtml = '<button type="button" class="btn btn-sm btn-outline-success" disabled>ลงชื่อแล้ว</button>';
-            } else if (!isToday) {
-                actionBtnHtml = '<button type="button" class="btn btn-sm btn-light border text-muted" disabled>ปิดลงชื่อย้อนหลัง</button>';
-            } else {
-                actionBtnHtml = `<button type="button" class="btn btn-sm btn-primary sp-btn-signin" data-idx="${idx}">ลงชื่อปฏิบัติงาน</button>`;
-            }
+        tbody.innerHTML = filtered.map((row, idx) => {
+            const statusBadge = row.isPresent
+                ? '<span class="badge bg-success fs-6 px-3 py-2">มา</span>'
+                : '<span class="badge bg-secondary fs-6 px-3 py-2">ไม่มา</span>';
 
             return `
                 <tr>
                     <td class="ps-3 fw-semibold">${idx + 1}</td>
                     <td class="fw-semibold text-dark">${escapeText(row.fullname)}</td>
-                    <td>${escapeText(row.department)}</td>
-                    <td class="text-muted">${escapeText(row.position)}</td>
-                    <td>${statusBadge}</td>
-                    <td>${escapeText(row.signTime)}</td>
-                    <td class="pe-3 text-center">${actionBtnHtml}</td>
+                    <td class="pe-3 text-end">${statusBadge}</td>
                 </tr>
             `;
         }).join('');
-
-        tbody.querySelectorAll('.sp-btn-signin').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const idx = parseInt(btn.getAttribute('data-idx'), 10);
-                if (!Number.isNaN(idx) && currentFilteredRows[idx]) {
-                    handleStaffSignIn(currentFilteredRows[idx], btn);
-                }
-            });
-        });
     }
 
     function bindStaffCardClick() {
