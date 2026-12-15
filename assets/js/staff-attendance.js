@@ -3,7 +3,6 @@
         ? GAS_WEB_APP_URL
         : 'https://script.google.com/macros/s/AKfycbwSaPIcqsXNndWxplKOhUo3mkOEDtREpfKwL1H-sihIFQUoK_-C_rmGY9TTXhnFIPNB/exec';
 
-    // ฐานรายชื่อบุคลากร 13 กลุ่มงาน (143 คน)
     const MASTER_STAFF_BY_DEPT = {
         'กลุ่มบริหารทั่วไป': [
             'นางนงเยาว์ ปานพิม', 'นางสาวศิริพร กวินธัญสิริ', 'นายโกสินทร์ แสงแก้ว', 'นางสาวนภสวรรณ มากบุญ',
@@ -75,13 +74,12 @@
     };
 
     function getTodayIsoBangkok() {
-        const parts = new Intl.DateTimeFormat('en-CA', {
+        return new Intl.DateTimeFormat('en-CA', {
             timeZone: 'Asia/Bangkok',
             year: 'numeric',
             month: '2-digit',
             day: '2-digit'
         }).format(new Date());
-        return parts; // YYYY-MM-DD
     }
 
     function formatThaiDateFromIso(isoStr) {
@@ -161,7 +159,6 @@
         const list = [];
         const seen = new Set();
 
-        // 1. รวมจากฐานรายชื่อ 13 กลุ่มงาน (143 คน)
         Object.entries(MASTER_STAFF_BY_DEPT).forEach(([dept, names]) => {
             names.forEach((fullname) => {
                 const key = normalizeNameKey(fullname);
@@ -176,7 +173,6 @@
             });
         });
 
-        // 2. เติมรายชื่อจาก staffRecords ในระบบ (ถ้ามีเพิ่มเติม)
         if (Array.isArray(window.staffRecords)) {
             window.staffRecords.forEach((s) => {
                 const key = normalizeNameKey(s.fullname);
@@ -234,9 +230,10 @@
 
     let selectedDateIso = getTodayIsoBangkok();
     let selectedDept = '';
-    let selectedStatusFilter = 'all'; // 'all' | 'signed' | 'unsigned'
+    let selectedStatusFilter = 'all';
     let searchQuery = '';
     let isStaffPageOpen = false;
+    let currentFilteredRows = [];
 
     function ensureStaffPageContainer() {
         let pageEl = document.getElementById('staffDirectoryPageView');
@@ -513,9 +510,8 @@
         const todayIso = getTodayIsoBangkok();
         const isToday = selectedDateIso === todayIso;
 
-        // อัปเดตยอดรวมใน Dashboard ให้ตรงกับฐานข้อมูลจริงเสมอ
         const statStaffEl = document.getElementById('statStaffCount');
-        if (statStaffEl) {
+        if (statStaffEl && statStaffEl.textContent !== masterList.length.toLocaleString('th-TH')) {
             statStaffEl.textContent = masterList.length.toLocaleString('th-TH');
         }
 
@@ -545,7 +541,7 @@
         document.getElementById('spUnsignedCount').textContent = unsignedAll.toLocaleString('th-TH');
         document.getElementById('spPercentCount').textContent = `${pct}%`;
 
-        const filtered = enriched.filter((item) => {
+        currentFilteredRows = enriched.filter((item) => {
             const matchName = !searchQuery || item.fullname.toLowerCase().includes(searchQuery);
             const matchDept = !selectedDept || item.department === selectedDept;
             const matchStatus =
@@ -558,12 +554,12 @@
         const tbody = document.getElementById('spTableBody');
         if (!tbody) return;
 
-        if (!filtered.length) {
+        if (!currentFilteredRows.length) {
             tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted">ไม่พบข้อมูลบุคลากรตามเงื่อนไขที่เลือก</td></tr>';
             return;
         }
 
-        tbody.innerHTML = filtered.map((row, idx) => {
+        tbody.innerHTML = currentFilteredRows.map((row, idx) => {
             const statusBadge = row.signed
                 ? '<span class="badge bg-success">ลงชื่อแล้ว</span>'
                 : '<span class="badge bg-secondary">ยังไม่ได้ลงชื่อ</span>';
@@ -593,8 +589,8 @@
         tbody.querySelectorAll('.sp-btn-signin').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const idx = parseInt(btn.getAttribute('data-idx'), 10);
-                if (!Number.isNaN(idx) && filtered[idx]) {
-                    handleStaffSignIn(filtered[idx], btn);
+                if (!Number.isNaN(idx) && currentFilteredRows[idx]) {
+                    handleStaffSignIn(currentFilteredRows[idx], btn);
                 }
             });
         });
@@ -612,18 +608,22 @@
             });
         }
         if (statEl) {
-            statEl.textContent = buildMasterStaffList().length.toLocaleString('th-TH');
+            const totalText = buildMasterStaffList().length.toLocaleString('th-TH');
+            if (statEl.textContent !== totalText) {
+                statEl.textContent = totalText;
+            }
         }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         bindStaffCardClick();
-        const observer = new MutationObserver(() => {
+        setTimeout(() => {
             bindStaffCardClick();
-            if (isStaffPageOpen) {
-                renderStaffDirectoryTable();
-            }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
+            if (isStaffPageOpen) renderStaffDirectoryTable();
+        }, 800);
+        setTimeout(() => {
+            bindStaffCardClick();
+            if (isStaffPageOpen) renderStaffDirectoryTable();
+        }, 2000);
     });
 })();
