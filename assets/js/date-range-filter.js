@@ -38,6 +38,108 @@
     let startDateIso = '';
     let endDateIso = '';
 
+    function injectFilterStyles() {
+        if (document.getElementById('dateRangeFilterStyle')) return;
+        const style = document.createElement('style');
+        style.id = 'dateRangeFilterStyle';
+        style.textContent = `
+            #dateRangePickerWrapper .range-group {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                background: #f8fafc;
+                border: 1px solid #cbd5e1;
+                border-radius: 12px;
+                padding: 4px 6px 4px 10px;
+                transition: border-color .15s ease, box-shadow .15s ease;
+            }
+            #dateRangePickerWrapper .range-group:focus-within {
+                background: #ffffff;
+                border-color: #0f294a;
+                box-shadow: 0 0 0 3px rgba(15, 41, 74, 0.12);
+            }
+            #dateRangePickerWrapper input[type="date"] {
+                border: 0;
+                background: transparent;
+                padding: 6px 4px;
+                min-width: 0;
+                flex: 1 1 0;
+                font-size: 0.9rem;
+                color: #1e293b;
+                box-shadow: none !important;
+            }
+            #dateRangePickerWrapper .range-sep {
+                font-size: 0.82rem;
+                font-weight: 600;
+                color: #64748b;
+                flex-shrink: 0;
+                user-select: none;
+            }
+            #dateRangePickerWrapper .btn-clear-range {
+                width: 34px;
+                height: 34px;
+                border-radius: 9px;
+                border: 1px solid #fecaca;
+                background: #fef2f2;
+                color: #dc2626;
+                font-weight: 700;
+                font-size: 1rem;
+                line-height: 1;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                cursor: pointer;
+                transition: all .15s ease;
+            }
+            #dateRangePickerWrapper .btn-clear-range:hover {
+                background: #dc2626;
+                border-color: #dc2626;
+                color: #ffffff;
+            }
+            #dateRangePickerWrapper .range-meta {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 6px;
+                min-height: 20px;
+                font-size: 0.8rem;
+            }
+            #dateRangePickerWrapper .range-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 2px 10px;
+                border-radius: 999px;
+                background: #eff6ff;
+                color: #1d4ed8;
+                font-weight: 600;
+            }
+            #dateRangePickerWrapper .range-presets {
+                display: inline-flex;
+                gap: 4px;
+                margin-left: auto;
+            }
+            #dateRangePickerWrapper .range-preset-btn {
+                border: 1px solid #e2e8f0;
+                background: #ffffff;
+                color: #475569;
+                border-radius: 8px;
+                padding: 1px 8px;
+                font-size: 0.75rem;
+                cursor: pointer;
+                transition: all .15s ease;
+            }
+            #dateRangePickerWrapper .range-preset-btn:hover {
+                border-color: #0f294a;
+                color: #0f294a;
+                background: #f1f5f9;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
     function ensureAllDepartmentsInSelect() {
         const deptSelect = document.getElementById('filterDept') ||
             document.querySelector('select[id*="dept" i], select[id*="group" i], select[name*="dept" i], select[name*="group" i]');
@@ -182,13 +284,29 @@
             )
         );
         if (cols.length === 3) {
-            cols[0].className = 'col-12 col-lg-4';
+            cols[0].className = 'col-12 col-lg-3';
             cols[1].className = 'col-12 col-lg-3';
-            cols[2].className = 'col-12 col-lg-5';
+            cols[2].className = 'col-12 col-lg-6';
         }
     }
 
+    function getTodayIsoBangkok() {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Bangkok',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(new Date());
+    }
+
+    function shiftIsoDays(isoStr, deltaDays) {
+        const [y, m, d] = isoStr.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
+        return dt.toISOString().slice(0, 10);
+    }
+
     function upgradeDateFieldToRange() {
+        injectFilterStyles();
         ensureAllDepartmentsInSelect();
 
         const origDateInput = document.getElementById('filterDate');
@@ -200,8 +318,18 @@
 
         const labelEl = parentCol ? parentCol.querySelector('label') : null;
         if (labelEl) {
-            labelEl.textContent = 'ช่วงวันที่ (ตั้งแต่วันที่ - ถึงวันที่)';
+            labelEl.className = 'form-label small fw-semibold text-secondary mb-1';
+            labelEl.textContent = 'ช่วงวันที่ตรวจสอบ';
         }
+
+        const searchInput = document.getElementById('filterSearch');
+        const deptSelect = document.getElementById('filterDept');
+        [searchInput, deptSelect].forEach((el) => {
+            if (el) {
+                el.style.minHeight = '44px';
+                el.style.borderRadius = '12px';
+            }
+        });
 
         origDateInput.type = 'text';
         origDateInput.style.display = 'none';
@@ -210,15 +338,20 @@
         rangeBox.id = 'dateRangePickerWrapper';
         rangeBox.className = 'w-100';
         rangeBox.innerHTML = `
-            <div class="d-flex align-items-center gap-2 flex-nowrap">
-                <input type="date" id="rangeStartDate" class="form-control" style="min-width: 0; flex: 1 1 0;" title="ตั้งแต่วันที่">
-                <span class="text-muted small fw-semibold flex-shrink-0">ถึง</span>
-                <input type="date" id="rangeEndDate" class="form-control" style="min-width: 0; flex: 1 1 0;" title="ถึงวันที่">
-                <button type="button" id="btnClearDateRange" class="btn btn-outline-danger flex-shrink-0 px-2 fw-bold" title="ล้างช่วงวันที่" aria-label="ล้างช่วงวันที่">
-                    ×
-                </button>
+            <div class="range-group">
+                <input type="date" id="rangeStartDate" title="ตั้งแต่วันที่" aria-label="ตั้งแต่วันที่">
+                <span class="range-sep">ถึง</span>
+                <input type="date" id="rangeEndDate" title="ถึงวันที่" aria-label="ถึงวันที่">
+                <button type="button" id="btnClearDateRange" class="btn-clear-range" title="ล้างช่วงวันที่" aria-label="ล้างช่วงวันที่">×</button>
             </div>
-            <div id="rangeSummaryBadge" class="small text-primary fw-semibold mt-1" style="min-height: 18px;"></div>
+            <div class="range-meta">
+                <span id="rangeSummaryBadge" class="range-chip" style="display:none;"></span>
+                <div class="range-presets">
+                    <button type="button" class="range-preset-btn" data-days="0">วันนี้</button>
+                    <button type="button" class="range-preset-btn" data-days="6">7 วัน</button>
+                    <button type="button" class="range-preset-btn" data-days="29">30 วัน</button>
+                </div>
+            </div>
         `;
 
         origDateInput.parentNode.insertBefore(rangeBox, origDateInput.nextSibling);
@@ -232,13 +365,25 @@
             startDateIso = startEl.value || '';
             endDateIso = endEl.value || '';
 
-            if (startDateIso && !endDateIso) {
+            if (startDateIso && endDateIso && startDateIso > endDateIso) {
+                const tmp = startDateIso;
+                startDateIso = endDateIso;
+                endDateIso = tmp;
+                startEl.value = startDateIso;
+                endEl.value = endDateIso;
+            } else if (startDateIso && !endDateIso) {
                 endDateIso = startDateIso;
                 endEl.value = startDateIso;
             }
 
             const textSummary = formatRangeSummary(startDateIso, endDateIso);
-            summaryEl.textContent = textSummary ? `ช่วงที่เลือก: ${textSummary}` : '';
+            if (textSummary) {
+                summaryEl.textContent = `ช่วง: ${textSummary}`;
+                summaryEl.style.display = 'inline-flex';
+            } else {
+                summaryEl.textContent = '';
+                summaryEl.style.display = 'none';
+            }
 
             origDateInput.value = textSummary;
             origDateInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -247,12 +392,24 @@
 
         startEl.addEventListener('change', syncAndFilter);
         endEl.addEventListener('change', syncAndFilter);
+
+        rangeBox.querySelectorAll('.range-preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const days = parseInt(btn.getAttribute('data-days') || '0', 10);
+                const today = getTodayIsoBangkok();
+                endEl.value = today;
+                startEl.value = days === 0 ? today : shiftIsoDays(today, -days);
+                syncAndFilter();
+            });
+        });
+
         clearEl.addEventListener('click', () => {
             startDateIso = '';
             endDateIso = '';
             startEl.value = '';
             endEl.value = '';
             summaryEl.textContent = '';
+            summaryEl.style.display = 'none';
             origDateInput.value = '';
             origDateInput.dispatchEvent(new Event('input', { bubbles: true }));
             if (typeof window.renderActiveView === 'function') {
