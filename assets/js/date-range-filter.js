@@ -286,7 +286,10 @@
             return tr.children.length > 1;
         });
 
-        if (!dataRows.length) return;
+        if (!dataRows.length) {
+            if (badgeEl && (startDateIso || endDateIso)) badgeEl.textContent = '0 รายการ';
+            return;
+        }
 
         if (!startDateIso && !endDateIso) {
             dataRows.forEach((tr) => {
@@ -320,7 +323,7 @@
         if (visibleCount === 0) {
             const emptyTr = document.createElement('tr');
             emptyTr.dataset.rangeEmptyRow = '1';
-            emptyTr.innerHTML = `<td colspan="${colCount}" class="text-center py-4 text-muted">ไม่พบข้อมูลในช่วงวันที่ ${formatRangeSummary(startDateIso, endDateIso)}</td>`;
+            emptyTr.innerHTML = `<td colspan="${colCount}" class="text-center py-4 text-muted">ไม่พบข้อมูลในช่วง ${formatRangeSummary(startDateIso, endDateIso)}</td>`;
             tbody.appendChild(emptyTr);
         }
 
