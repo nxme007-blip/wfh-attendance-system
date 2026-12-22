@@ -287,6 +287,15 @@
         });
 
         if (!dataRows.length) {
+            if (typeof window.renderActiveView === 'function' && !tbody.dataset.rangeRetried) {
+                tbody.dataset.rangeRetried = '1';
+                window.renderActiveView();
+                setTimeout(() => {
+                    delete tbody.dataset.rangeRetried;
+                    applyRangeFilterToVisibleTable();
+                }, 50);
+                return;
+            }
             if (badgeEl && (startDateIso || endDateIso)) badgeEl.textContent = '0 รายการ';
             return;
         }
@@ -451,8 +460,7 @@
                 summaryEl.style.display = 'none';
             }
 
-            origDateInput.value = textSummary;
-            origDateInput.dispatchEvent(new Event('input', { bubbles: true }));
+            origDateInput.value = '';
             applyRangeFilterToVisibleTable();
         };
 
@@ -477,7 +485,6 @@
             summaryEl.textContent = '';
             summaryEl.style.display = 'none';
             origDateInput.value = '';
-            origDateInput.dispatchEvent(new Event('input', { bubbles: true }));
             const tbody = document.getElementById('recordsTableBody');
             if (tbody) removeRangeEmptyRow(tbody);
             if (typeof window.renderActiveView === 'function') {
