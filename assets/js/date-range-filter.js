@@ -158,10 +158,10 @@
     }
 
     function parseDateToIso(raw) {
-        const s = String(raw || '').trim();
+        const s = String(raw || '').replace(/\u00a0/g, ' ').trim();
         if (!s || s === '-') return '';
 
-        const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        const isoMatch = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
         if (isoMatch) {
             let y = parseInt(isoMatch[1], 10);
             if (y > 2400) y -= 543;
@@ -177,7 +177,10 @@
             if (p1 > 12) {
                 return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
             }
-            return `${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+            if (p2 > 12) {
+                return `${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+            }
+            return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
         }
 
         const parts = s.split(/\s+/);
@@ -220,9 +223,10 @@
         const tbody = document.getElementById('recordsTableBody');
         if (!tbody) return;
 
-        const datePattern = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)\s+\d{4})$/;
+        const datePattern = /^(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)\s+\d{4})$/;
 
         tbody.querySelectorAll('tr').forEach((tr) => {
+            if (tr.dataset.rangeEmptyRow === '1') return;
             Array.from(tr.children).forEach((td) => {
                 if (td.dataset.dateNormalized === '1') return;
                 const raw = (td.textContent || '').trim();
@@ -257,6 +261,11 @@
         return targetIso >= minIso && targetIso <= maxIso;
     }
 
+    function removeRangeEmptyRow(tbody) {
+        const existing = tbody.querySelector('tr[data-range-empty-row="1"]');
+        if (existing) existing.remove();
+    }
+
     function applyRangeFilterToVisibleTable() {
         normalizeVisibleTableDates();
 
@@ -264,17 +273,37 @@
         const badgeEl = document.getElementById('tableCountBadge');
         if (!tbody) return;
 
+        removeRangeEmptyRow(tbody);
+
         const rows = Array.from(tbody.querySelectorAll('tr'));
-        if (!rows.length) return;
+        const dataRows = rows.filter((tr) => {
+            if (tr.dataset.rangeEmptyRow === '1') return false;
+            const firstTd = tr.querySelector('td');
+            if (!firstTd) return false;
+            if (firstTd.hasAttribute('colspan') && parseInt(firstTd.getAttribute('colspan'), 10) >= 3) {
+                return false;
+            }
+            return tr.children.length > 1;
+        });
+
+        if (!dataRows.length) return;
+
+        if (!startDateIso && !endDateIso) {
+            dataRows.forEach((tr) => {
+                tr.style.display = '';
+            });
+            return;
+        }
 
         let visibleCount = 0;
-        rows.forEach((tr) => {
-            if (tr.children.length <= 1) return;
+        const colCount = dataRows[0].children.length || 7;
+
+        dataRows.forEach((tr) => {
             const cells = Array.from(tr.children).map((td) => (td.textContent || '').trim());
             const dateCell = cells.find((txt) =>
                 /\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)/.test(txt) ||
                 /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(txt) ||
-                /^\d{4}-\d{2}-\d{2}$/.test(txt)
+                /^\d{4}[\/\-]\d{2}[\/\-]\d{2}$/.test(txt)
             ) || '';
 
             const matched = isDateInSelectedRange(dateCell, '');
@@ -288,7 +317,14 @@
             }
         });
 
-        if (badgeEl && (startDateIso || endDateIso)) {
+        if (visibleCount === 0) {
+            const emptyTr = document.createElement('tr');
+            emptyTr.dataset.rangeEmptyRow = '1';
+            emptyTr.innerHTML = `<td colspan="${colCount}" class="text-center py-4 text-muted">ไม่พบข้อมูลในช่วงวันที่ ${formatRangeSummary(startDateIso, endDateIso)}</td>`;
+            tbody.appendChild(emptyTr);
+        }
+
+        if (badgeEl) {
             badgeEl.textContent = `${visibleCount.toLocaleString('th-TH')} รายการ`;
         }
     }
@@ -439,6 +475,8 @@
             summaryEl.style.display = 'none';
             origDateInput.value = '';
             origDateInput.dispatchEvent(new Event('input', { bubbles: true }));
+            const tbody = document.getElementById('recordsTableBody');
+            if (tbody) removeRangeEmptyRow(tbody);
             if (typeof window.renderActiveView === 'function') {
                 window.renderActiveView();
             }
