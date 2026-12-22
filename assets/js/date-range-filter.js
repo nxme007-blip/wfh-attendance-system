@@ -192,7 +192,7 @@
         return '';
     }
 
-    function formatIsoToThaiShort(isoStr) {
+    function formatIsoToThaiFull(isoStr) {
         if (!isoStr) return '';
         const [y, m, d] = isoStr.split('-').map(Number);
         if (!y || !m || !d) return isoStr;
@@ -213,7 +213,31 @@
         if (sy === ey && sm === em) {
             return `${sd}-${ed} ${THAI_MONTH_NAMES_FULL[sm - 1]} ${sy + 543}`;
         }
-        return `${formatIsoToThaiShort(s)} - ${formatIsoToThaiShort(e)}`;
+        return `${formatIsoToThaiFull(s)} - ${formatIsoToThaiFull(e)}`;
+    }
+
+    function normalizeVisibleTableDates() {
+        const tbody = document.getElementById('recordsTableBody');
+        if (!tbody) return;
+
+        const datePattern = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)\s+\d{4})$/;
+
+        tbody.querySelectorAll('tr').forEach((tr) => {
+            Array.from(tr.children).forEach((td) => {
+                if (td.dataset.dateNormalized === '1') return;
+                const raw = (td.textContent || '').trim();
+                if (!datePattern.test(raw)) return;
+
+                const iso = parseDateToIso(raw);
+                if (!iso) return;
+
+                const formatted = formatIsoToThaiFull(iso);
+                if (formatted && td.textContent !== formatted) {
+                    td.textContent = formatted;
+                    td.dataset.dateNormalized = '1';
+                }
+            });
+        });
     }
 
     function isDateInSelectedRange(displayDate, dateKey) {
@@ -234,6 +258,8 @@
     }
 
     function applyRangeFilterToVisibleTable() {
+        normalizeVisibleTableDates();
+
         const tbody = document.getElementById('recordsTableBody');
         const badgeEl = document.getElementById('tableCountBadge');
         if (!tbody) return;
@@ -308,6 +334,7 @@
     function upgradeDateFieldToRange() {
         injectFilterStyles();
         ensureAllDepartmentsInSelect();
+        normalizeVisibleTableDates();
 
         const origDateInput = document.getElementById('filterDate');
         if (!origDateInput || origDateInput.dataset.rangeUpgraded === '1') return;
@@ -415,11 +442,13 @@
             if (typeof window.renderActiveView === 'function') {
                 window.renderActiveView();
             }
+            normalizeVisibleTableDates();
         });
 
         const tbody = document.getElementById('recordsTableBody');
         if (tbody) {
             const observer = new MutationObserver(() => {
+                normalizeVisibleTableDates();
                 if (startDateIso || endDateIso) {
                     applyRangeFilterToVisibleTable();
                 }
