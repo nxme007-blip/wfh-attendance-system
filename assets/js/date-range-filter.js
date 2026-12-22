@@ -37,6 +37,9 @@
 
     let startDateIso = '';
     let endDateIso = '';
+    let isApplyingFilter = false;
+    let observerTimer = null;
+    let tableObserver = null;
 
     function injectFilterStyles() {
         if (document.getElementById('dateRangeFilterStyle')) return;
@@ -174,12 +177,8 @@
             if (y > 2400) y -= 543;
             const p1 = parseInt(slashMatch[1], 10);
             const p2 = parseInt(slashMatch[2], 10);
-            if (p1 > 12) {
-                return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
-            }
-            if (p2 > 12) {
-                return `${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
-            }
+            if (p1 > 12) return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+            if (p2 > 12) return `${y}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
             return `${y}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
         }
 
@@ -210,19 +209,13 @@
         const [sy, sm, sd] = s.split('-').map(Number);
         const [ey, em, ed] = e.split('-').map(Number);
 
-        if (s === e) {
-            return `${sd} ${THAI_MONTH_NAMES_FULL[sm - 1]} ${sy + 543}`;
-        }
-        if (sy === ey && sm === em) {
-            return `${sd}-${ed} ${THAI_MONTH_NAMES_FULL[sm - 1]} ${sy + 543}`;
-        }
+        if (s === e) return `${sd} ${THAI_MONTH_NAMES_FULL[sm - 1]} ${sy + 543}`;
+        if (sy === ey && sm === em) return `${sd}-${ed} ${THAI_MONTH_NAMES_FULL[sm - 1]} ${sy + 543}`;
         return `${formatIsoToThaiFull(s)} - ${formatIsoToThaiFull(e)}`;
     }
 
-    function normalizeVisibleTableDates() {
-        const tbody = document.getElementById('recordsTableBody');
+    function normalizeVisibleTableDates(tbody) {
         if (!tbody) return;
-
         const datePattern = /^(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)\s+\d{4})$/;
 
         tbody.querySelectorAll('tr').forEach((tr) => {
@@ -231,10 +224,8 @@
                 if (td.dataset.dateNormalized === '1') return;
                 const raw = (td.textContent || '').trim();
                 if (!datePattern.test(raw)) return;
-
                 const iso = parseDateToIso(raw);
                 if (!iso) return;
-
                 const formatted = formatIsoToThaiFull(iso);
                 if (formatted && td.textContent !== formatted) {
                     td.textContent = formatted;
@@ -244,10 +235,9 @@
         });
     }
 
-    function isDateInSelectedRange(displayDate, dateKey) {
+    function isDateInSelectedRange(displayDate) {
         if (!startDateIso && !endDateIso) return true;
-
-        const targetIso = parseDateToIso(displayDate) || parseDateToIso(dateKey);
+        const targetIso = parseDateToIso(displayDate);
         if (!targetIso) return false;
 
         let minIso = startDateIso || endDateIso;
@@ -257,7 +247,6 @@
             minIso = maxIso;
             maxIso = tmp;
         }
-
         return targetIso >= minIso && targetIso <= maxIso;
     }
 
@@ -266,79 +255,80 @@
         if (existing) existing.remove();
     }
 
-    function applyRangeFilterToVisibleTable() {
-        normalizeVisibleTableDates();
+    function runSafeDomUpdate(fn) {
+        if (isApplyingFilter) return;
+        isApplyingFilter = true;
+        if (tableObserver) tableObserver.disconnect();
+        try {
+            fn();
+        } finally {
+            isApplyingFilter = false;
+            const tbody = document.getElementById('recordsTableBody');
+            if (tbody && tableObserver) {
+                tableObserver.observe(tbody, { childList: true });
+            }
+        }
+    }
 
+    function applyRangeFilterToVisibleTable() {
         const tbody = document.getElementById('recordsTableBody');
         const badgeEl = document.getElementById('tableCountBadge');
         if (!tbody) return;
 
-        removeRangeEmptyRow(tbody);
+        runSafeDomUpdate(() => {
+            normalizeVisibleTableDates(tbody);
+            removeRangeEmptyRow(tbody);
 
-        const rows = Array.from(tbody.querySelectorAll('tr'));
-        const dataRows = rows.filter((tr) => {
-            if (tr.dataset.rangeEmptyRow === '1') return false;
-            const firstTd = tr.querySelector('td');
-            if (!firstTd) return false;
-            if (firstTd.hasAttribute('colspan') && parseInt(firstTd.getAttribute('colspan'), 10) >= 3) {
-                return false;
-            }
-            return tr.children.length > 1;
-        });
+            const dataRows = Array.from(tbody.querySelectorAll('tr')).filter((tr) => {
+                if (tr.dataset.rangeEmptyRow === '1') return false;
+                const firstTd = tr.querySelector('td');
+                if (!firstTd) return false;
+                if (firstTd.hasAttribute('colspan') && parseInt(firstTd.getAttribute('colspan'), 10) >= 3) {
+                    return false;
+                }
+                return tr.children.length > 1;
+            });
 
-        if (!dataRows.length) {
-            if (typeof window.renderActiveView === 'function' && !tbody.dataset.rangeRetried) {
-                tbody.dataset.rangeRetried = '1';
-                window.renderActiveView();
-                setTimeout(() => {
-                    delete tbody.dataset.rangeRetried;
-                    applyRangeFilterToVisibleTable();
-                }, 50);
+            if (!dataRows.length) return;
+
+            if (!startDateIso && !endDateIso) {
+                dataRows.forEach((tr) => { tr.style.display = ''; });
                 return;
             }
-            if (badgeEl && (startDateIso || endDateIso)) badgeEl.textContent = '0 รายการ';
-            return;
-        }
 
-        if (!startDateIso && !endDateIso) {
+            let visibleCount = 0;
+            const colCount = dataRows[0].children.length || 7;
+
             dataRows.forEach((tr) => {
-                tr.style.display = '';
-            });
-            return;
-        }
+                const cells = Array.from(tr.children).map((td) => (td.textContent || '').trim());
+                const dateCell = cells.find((txt) =>
+                    /\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)/.test(txt) ||
+                    /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(txt) ||
+                    /^\d{4}[\/\-]\d{2}[\/\-]\d{2}$/.test(txt)
+                ) || '';
 
-        let visibleCount = 0;
-        const colCount = dataRows[0].children.length || 7;
-
-        dataRows.forEach((tr) => {
-            const cells = Array.from(tr.children).map((td) => (td.textContent || '').trim());
-            const dateCell = cells.find((txt) =>
-                /\d{1,2}\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)/.test(txt) ||
-                /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(txt) ||
-                /^\d{4}[\/\-]\d{2}[\/\-]\d{2}$/.test(txt)
-            ) || '';
-
-            const matched = isDateInSelectedRange(dateCell, '');
-            tr.style.display = matched ? '' : 'none';
-            if (matched) {
-                visibleCount += 1;
-                const firstCell = tr.querySelector('td:first-child');
-                if (firstCell && /^\d+$/.test(firstCell.textContent.trim())) {
-                    firstCell.textContent = String(visibleCount);
+                const matched = isDateInSelectedRange(dateCell);
+                tr.style.display = matched ? '' : 'none';
+                if (matched) {
+                    visibleCount += 1;
+                    const firstCell = tr.querySelector('td:first-child');
+                    if (firstCell && /^\d+$/.test(firstCell.textContent.trim())) {
+                        firstCell.textContent = String(visibleCount);
+                    }
                 }
+            });
+
+            if (visibleCount === 0) {
+                const emptyTr = document.createElement('tr');
+                emptyTr.dataset.rangeEmptyRow = '1';
+                emptyTr.innerHTML = `<td colspan="${colCount}" class="text-center py-4 text-muted">ไม่พบข้อมูลในช่วง ${formatRangeSummary(startDateIso, endDateIso)}</td>`;
+                tbody.appendChild(emptyTr);
+            }
+
+            if (badgeEl) {
+                badgeEl.textContent = `${visibleCount.toLocaleString('th-TH')} รายการ`;
             }
         });
-
-        if (visibleCount === 0) {
-            const emptyTr = document.createElement('tr');
-            emptyTr.dataset.rangeEmptyRow = '1';
-            emptyTr.innerHTML = `<td colspan="${colCount}" class="text-center py-4 text-muted">ไม่พบข้อมูลในช่วง ${formatRangeSummary(startDateIso, endDateIso)}</td>`;
-            tbody.appendChild(emptyTr);
-        }
-
-        if (badgeEl) {
-            badgeEl.textContent = `${visibleCount.toLocaleString('th-TH')} รายการ`;
-        }
     }
 
     function adjustFilterGridProportions(dateCol) {
@@ -347,14 +337,10 @@
 
         const cols = Array.from(rowEl.children).filter((el) =>
             el.classList && (
-                el.classList.contains('col-md-2') ||
-                el.classList.contains('col-md-3') ||
-                el.classList.contains('col-md-4') ||
-                el.classList.contains('col-md-5') ||
-                el.classList.contains('col-md-6') ||
-                el.classList.contains('col-lg-3') ||
-                el.classList.contains('col-lg-4') ||
-                el.classList.contains('col-lg-5')
+                el.classList.contains('col-md-2') || el.classList.contains('col-md-3') ||
+                el.classList.contains('col-md-4') || el.classList.contains('col-md-5') ||
+                el.classList.contains('col-md-6') || el.classList.contains('col-lg-3') ||
+                el.classList.contains('col-lg-4') || el.classList.contains('col-lg-5')
             )
         );
         if (cols.length === 3) {
@@ -382,7 +368,11 @@
     function upgradeDateFieldToRange() {
         injectFilterStyles();
         ensureAllDepartmentsInSelect();
-        normalizeVisibleTableDates();
+
+        const tbody = document.getElementById('recordsTableBody');
+        if (tbody) {
+            runSafeDomUpdate(() => normalizeVisibleTableDates(tbody));
+        }
 
         const origDateInput = document.getElementById('filterDate');
         if (!origDateInput || origDateInput.dataset.rangeUpgraded === '1') return;
@@ -485,29 +475,35 @@
             summaryEl.textContent = '';
             summaryEl.style.display = 'none';
             origDateInput.value = '';
-            const tbody = document.getElementById('recordsTableBody');
-            if (tbody) removeRangeEmptyRow(tbody);
-            if (typeof window.renderActiveView === 'function') {
-                window.renderActiveView();
+            const currentTbody = document.getElementById('recordsTableBody');
+            if (currentTbody) {
+                runSafeDomUpdate(() => {
+                    removeRangeEmptyRow(currentTbody);
+                    currentTbody.querySelectorAll('tr').forEach((tr) => { tr.style.display = ''; });
+                    normalizeVisibleTableDates(currentTbody);
+                });
             }
-            normalizeVisibleTableDates();
         });
 
-        const tbody = document.getElementById('recordsTableBody');
-        if (tbody) {
-            const observer = new MutationObserver(() => {
-                normalizeVisibleTableDates();
-                if (startDateIso || endDateIso) {
-                    applyRangeFilterToVisibleTable();
-                }
+        if (tbody && !tableObserver) {
+            tableObserver = new MutationObserver(() => {
+                if (isApplyingFilter) return;
+                clearTimeout(observerTimer);
+                observerTimer = setTimeout(() => {
+                    if (startDateIso || endDateIso) {
+                        applyRangeFilterToVisibleTable();
+                    } else {
+                        runSafeDomUpdate(() => normalizeVisibleTableDates(tbody));
+                    }
+                }, 120);
             });
-            observer.observe(tbody, { childList: true });
+            tableObserver.observe(tbody, { childList: true });
         }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         upgradeDateFieldToRange();
-        setTimeout(upgradeDateFieldToRange, 600);
-        setTimeout(upgradeDateFieldToRange, 1800);
+        setTimeout(upgradeDateFieldToRange, 800);
+        setTimeout(upgradeDateFieldToRange, 2200);
     });
 })();
