@@ -153,16 +153,17 @@
         if (/ลาป่วย|ลากิจ|ลาพักผ่อน|ลาคลอด|ลาศึกษา|ลา/.test(text)) {
             return 'leave';
         }
-        if (/ราชการ|นอกสถานที่|ลงพื้นที่|อบรม|ประชุม|สัมมนา|ตรวจราชการ|ปฏิบัติงานนอก/.test(text)) {
+        if (/wfh|work from home|ราชการ|นอกสถานที่|ลงพื้นที่|อบรม|ประชุม|สัมมนา|ตรวจราชการ|ปฏิบัติงานนอก/.test(text)) {
             return 'field';
         }
         if (/ขาด|ไม่มา|absent/.test(text)) {
             return 'absent';
         }
-        if (isScan || /wfh|work from home|สำนักงาน|มาปฏิบัติงาน|เข้างาน/.test(text)) {
+        if (isScan || /สำนักงาน|มาปฏิบัติงาน|เข้างาน/.test(text)) {
             return 'present';
         }
-        return 'present';
+        // บันทึกจาก WFH_Records ที่ไม่ระบุประเภทอื่น ให้นับรวมในงานราชการข้างนอก/WFH ตามที่กำหนด
+        return 'field';
     }
 
     function escapeText(str) {
@@ -239,6 +240,28 @@
     let searchQuery = '';
     let isStaffPageOpen = false;
 
+    function setStatusFilter(nextFilter) {
+        if (nextFilter !== 'all' && selectedStatusFilter === nextFilter) {
+            selectedStatusFilter = 'all';
+        } else {
+            selectedStatusFilter = nextFilter;
+        }
+        const selectEl = document.getElementById('spStatusSelect');
+        if (selectEl) selectEl.value = selectedStatusFilter;
+        renderStaffDirectoryTable();
+    }
+
+    function updateSummaryCardActiveState() {
+        const cards = document.querySelectorAll('#staffDirectoryPageView .sp-summary-card');
+        cards.forEach((card) => {
+            const filterKey = card.getAttribute('data-filter');
+            const isActive = filterKey === selectedStatusFilter;
+            card.classList.toggle('border-primary', isActive);
+            card.classList.toggle('border-2', isActive);
+            card.classList.toggle('bg-light', isActive);
+        });
+    }
+
     function ensureStaffPageContainer() {
         let pageEl = document.getElementById('staffDirectoryPageView');
         if (pageEl) return pageEl;
@@ -266,7 +289,7 @@
 
             <div class="row g-2 mb-3">
                 <div class="col-6 col-md-4 col-lg-2">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border shadow-sm h-100 sp-summary-card" data-filter="all" style="cursor:pointer;" title="คลิกเพื่อดูรายชื่อทั้งหมด">
                         <div class="card-body py-3">
                             <div class="text-muted small">ทั้งหมด</div>
                             <div class="fs-4 fw-bold text-dark" id="spTotalCount">0</div>
@@ -274,7 +297,7 @@
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border shadow-sm h-100 sp-summary-card" data-filter="present" style="cursor:pointer;" title="คลิกเพื่อดูรายชื่อผู้ที่มา">
                         <div class="card-body py-3">
                             <div class="text-muted small">มา</div>
                             <div class="fs-4 fw-bold text-success" id="spPresentCount">0</div>
@@ -282,15 +305,15 @@
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border shadow-sm h-100 sp-summary-card" data-filter="field" style="cursor:pointer;" title="คลิกเพื่อดูรายชื่องานราชการข้างนอกและ WFH">
                         <div class="card-body py-3">
-                            <div class="text-muted small">งานราชการข้างนอก</div>
+                            <div class="text-muted small">งานราชการข้างนอก / WFH</div>
                             <div class="fs-4 fw-bold text-primary" id="spFieldCount">0</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border shadow-sm h-100 sp-summary-card" data-filter="leave" style="cursor:pointer;" title="คลิกเพื่อดูรายชื่อผู้ที่ลา">
                         <div class="card-body py-3">
                             <div class="text-muted small">ลา</div>
                             <div class="fs-4 fw-bold text-warning" id="spLeaveCount">0</div>
@@ -298,7 +321,7 @@
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border shadow-sm h-100 sp-summary-card" data-filter="absent" style="cursor:pointer;" title="คลิกเพื่อดูรายชื่อผู้ที่ไม่มา">
                         <div class="card-body py-3">
                             <div class="text-muted small">ไม่มา</div>
                             <div class="fs-4 fw-bold text-danger" id="spAbsentCount">0</div>
@@ -306,7 +329,7 @@
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border shadow-sm h-100 sp-summary-card" data-filter="noRecord" style="cursor:pointer;" title="คลิกเพื่อดูรายชื่อผู้ที่ไม่ได้ลงบันทึก">
                         <div class="card-body py-3">
                             <div class="text-muted small">ไม่ได้ลงบันทึก</div>
                             <div class="fs-4 fw-bold text-secondary" id="spNoRecordCount">0</div>
@@ -334,7 +357,7 @@
                             <select id="spStatusSelect" class="form-select">
                                 <option value="all">ทั้งหมด</option>
                                 <option value="present">มา</option>
-                                <option value="field">งานราชการข้างนอก</option>
+                                <option value="field">งานราชการข้างนอก / WFH</option>
                                 <option value="leave">ลา</option>
                                 <option value="absent">ไม่มา</option>
                                 <option value="noRecord">ไม่ได้ลงบันทึก</option>
@@ -356,7 +379,7 @@
                                 <tr>
                                     <th class="ps-3" style="width: 80px;">ลำดับ</th>
                                     <th>ชื่อ-นามสกุล</th>
-                                    <th class="pe-3 text-end" style="width: 220px;">สถานะการปฏิบัติงาน</th>
+                                    <th class="pe-3 text-end" style="width: 240px;">สถานะการปฏิบัติงาน</th>
                                 </tr>
                             </thead>
                             <tbody id="spTableBody"></tbody>
@@ -367,6 +390,13 @@
         `;
 
         document.body.appendChild(pageEl);
+
+        pageEl.querySelectorAll('.sp-summary-card').forEach((card) => {
+            card.addEventListener('click', () => {
+                const filterKey = card.getAttribute('data-filter') || 'all';
+                setStatusFilter(filterKey);
+            });
+        });
 
         document.getElementById('btnBackToMainDashboard').addEventListener('click', closeStaffDirectoryPage);
         document.getElementById('spSearchInput').addEventListener('input', (e) => {
@@ -403,9 +433,12 @@
     function openStaffDirectoryPage() {
         isStaffPageOpen = true;
         selectedDateIso = getTodayIsoBangkok();
+        selectedStatusFilter = 'all';
         const pageEl = ensureStaffPageContainer();
         const dateInput = document.getElementById('spDatePicker');
+        const statusSelect = document.getElementById('spStatusSelect');
         if (dateInput) dateInput.value = selectedDateIso;
+        if (statusSelect) statusSelect.value = 'all';
 
         setMainDashboardVisibility(false);
         pageEl.style.display = 'block';
@@ -436,7 +469,10 @@
 
         const subtitleEl = document.getElementById('staffPageDateSubtitle');
         if (subtitleEl) {
-            subtitleEl.textContent = `ประจำวันที่ ${formatThaiDateFromIso(selectedDateIso)}${isToday ? ' (วันนี้)' : ''}`;
+            const filterLabel = selectedStatusFilter === 'all'
+                ? ''
+                : ` · กำลังดู: ${STATUS_META[selectedStatusFilter].label}`;
+            subtitleEl.textContent = `ประจำวันที่ ${formatThaiDateFromIso(selectedDateIso)}${isToday ? ' (วันนี้)' : ''}${filterLabel}`;
         }
 
         const counts = { present: 0, field: 0, leave: 0, absent: 0, noRecord: 0 };
@@ -452,6 +488,8 @@
         document.getElementById('spLeaveCount').textContent = counts.leave.toLocaleString('th-TH');
         document.getElementById('spAbsentCount').textContent = counts.absent.toLocaleString('th-TH');
         document.getElementById('spNoRecordCount').textContent = counts.noRecord.toLocaleString('th-TH');
+
+        updateSummaryCardActiveState();
 
         const filtered = enriched.filter((item) => {
             const matchName = !searchQuery || item.fullname.toLowerCase().includes(searchQuery);
