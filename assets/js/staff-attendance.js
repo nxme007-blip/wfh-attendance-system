@@ -69,6 +69,14 @@
         ]
     };
 
+    const STATUS_META = {
+        present:  { label: 'มา',                 badge: 'bg-success',           priority: 5 },
+        field:    { label: 'งานราชการข้างนอก',  badge: 'bg-primary',           priority: 4 },
+        leave:    { label: 'ลา',                 badge: 'bg-warning text-dark', priority: 3 },
+        absent:   { label: 'ไม่มา',              badge: 'bg-danger',            priority: 2 },
+        noRecord: { label: 'ไม่ได้ลงบันทึก',     badge: 'bg-secondary',         priority: 1 }
+    };
+
     function getTodayIsoBangkok() {
         return new Intl.DateTimeFormat('en-CA', {
             timeZone: 'Asia/Bangkok',
@@ -133,6 +141,30 @@
         return '';
     }
 
+    function classifyRecordStatus(record, isScan) {
+        const text = [
+            record && record.work_type,
+            record && record.duty_type,
+            record && record.status,
+            record && record.note,
+            record && record.remark
+        ].join(' ').toLowerCase();
+
+        if (/ลาป่วย|ลากิจ|ลาพักผ่อน|ลาคลอด|ลาศึกษา|ลา/.test(text)) {
+            return 'leave';
+        }
+        if (/ราชการ|นอกสถานที่|ลงพื้นที่|อบรม|ประชุม|สัมมนา|ตรวจราชการ|ปฏิบัติงานนอก/.test(text)) {
+            return 'field';
+        }
+        if (/ขาด|ไม่มา|absent/.test(text)) {
+            return 'absent';
+        }
+        if (isScan || /wfh|work from home|สำนักงาน|มาปฏิบัติงาน|เข้างาน/.test(text)) {
+            return 'present';
+        }
+        return 'present';
+    }
+
     function escapeText(str) {
         return String(str || '')
             .replace(/&/g, '&amp;')
@@ -150,11 +182,7 @@
                 const key = normalizeNameKey(fullname);
                 if (!key || seen.has(key)) return;
                 seen.add(key);
-                list.push({
-                    fullname: fullname,
-                    cleanName: key,
-                    department: dept
-                });
+                list.push({ fullname, cleanName: key, department: dept });
             });
         });
 
@@ -174,14 +202,22 @@
         return list;
     }
 
-    function getPresentSetForDate(targetIsoDate) {
-        const presentSet = new Set();
+    function getStatusMapForDate(targetIsoDate) {
+        const statusMap = new Map();
+
+        const mergeStatus = (fullname, code) => {
+            const key = normalizeNameKey(fullname);
+            if (!key) return;
+            const prev = statusMap.get(key);
+            if (!prev || STATUS_META[code].priority > STATUS_META[prev].priority) {
+                statusMap.set(key, code);
+            }
+        };
 
         if (Array.isArray(window.wfhRecords)) {
             window.wfhRecords.forEach((r) => {
                 if (parseAnyDateToIso(r.record_date) === targetIsoDate) {
-                    const key = normalizeNameKey(r.fullname);
-                    if (key) presentSet.add(key);
+                    mergeStatus(r.fullname, classifyRecordStatus(r, false));
                 }
             });
         }
@@ -189,18 +225,17 @@
         if (Array.isArray(window.scanRecords)) {
             window.scanRecords.forEach((r) => {
                 if (parseAnyDateToIso(r.scan_date) === targetIsoDate) {
-                    const key = normalizeNameKey(r.fullname);
-                    if (key) presentSet.add(key);
+                    mergeStatus(r.fullname, classifyRecordStatus(r, true));
                 }
             });
         }
 
-        return presentSet;
+        return statusMap;
     }
 
     let selectedDateIso = getTodayIsoBangkok();
     let selectedDept = '';
-    let selectedStatusFilter = 'all'; // 'all' | 'present' | 'absent'
+    let selectedStatusFilter = 'all';
     let searchQuery = '';
     let isStaffPageOpen = false;
 
@@ -229,36 +264,52 @@
                 </div>
             </div>
 
-            <div class="row g-3 mb-3">
-                <div class="col-12 col-sm-6 col-xl-3">
+            <div class="row g-2 mb-3">
+                <div class="col-6 col-md-4 col-lg-2">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="text-muted small mb-1">จำนวนบุคลากรทั้งหมด</div>
-                            <div class="fs-3 fw-bold text-dark" id="spTotalCount">0</div>
+                        <div class="card-body py-3">
+                            <div class="text-muted small">ทั้งหมด</div>
+                            <div class="fs-4 fw-bold text-dark" id="spTotalCount">0</div>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-md-4 col-lg-2">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="text-muted small mb-1">มาปฏิบัติงาน</div>
-                            <div class="fs-3 fw-bold text-success" id="spPresentCount">0</div>
+                        <div class="card-body py-3">
+                            <div class="text-muted small">มา</div>
+                            <div class="fs-4 fw-bold text-success" id="spPresentCount">0</div>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-md-4 col-lg-2">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="text-muted small mb-1">ไม่มา / ยังไม่พบข้อมูล</div>
-                            <div class="fs-3 fw-bold text-danger" id="spAbsentCount">0</div>
+                        <div class="card-body py-3">
+                            <div class="text-muted small">งานราชการข้างนอก</div>
+                            <div class="fs-4 fw-bold text-primary" id="spFieldCount">0</div>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-md-4 col-lg-2">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="text-muted small mb-1">เปอร์เซ็นต์ที่มาปฏิบัติงาน</div>
-                            <div class="fs-3 fw-bold text-primary" id="spPercentCount">0%</div>
+                        <div class="card-body py-3">
+                            <div class="text-muted small">ลา</div>
+                            <div class="fs-4 fw-bold text-warning" id="spLeaveCount">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body py-3">
+                            <div class="text-muted small">ไม่มา</div>
+                            <div class="fs-4 fw-bold text-danger" id="spAbsentCount">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body py-3">
+                            <div class="text-muted small">ไม่ได้ลงบันทึก</div>
+                            <div class="fs-4 fw-bold text-secondary" id="spNoRecordCount">0</div>
                         </div>
                     </div>
                 </div>
@@ -283,7 +334,10 @@
                             <select id="spStatusSelect" class="form-select">
                                 <option value="all">ทั้งหมด</option>
                                 <option value="present">มา</option>
+                                <option value="field">งานราชการข้างนอก</option>
+                                <option value="leave">ลา</option>
                                 <option value="absent">ไม่มา</option>
+                                <option value="noRecord">ไม่ได้ลงบันทึก</option>
                             </select>
                         </div>
                         <div class="col-12 col-md-2">
@@ -302,7 +356,7 @@
                                 <tr>
                                     <th class="ps-3" style="width: 80px;">ลำดับ</th>
                                     <th>ชื่อ-นามสกุล</th>
-                                    <th class="pe-3 text-end" style="width: 180px;">สถานะการปฏิบัติงาน</th>
+                                    <th class="pe-3 text-end" style="width: 220px;">สถานะการปฏิบัติงาน</th>
                                 </tr>
                             </thead>
                             <tbody id="spTableBody"></tbody>
@@ -369,7 +423,7 @@
 
     function renderStaffDirectoryTable() {
         const masterList = buildMasterStaffList();
-        const presentSet = getPresentSetForDate(selectedDateIso);
+        const statusMap = getStatusMapForDate(selectedDateIso);
         const todayIso = getTodayIsoBangkok();
         const isToday = selectedDateIso === todayIso;
 
@@ -385,28 +439,24 @@
             subtitleEl.textContent = `ประจำวันที่ ${formatThaiDateFromIso(selectedDateIso)}${isToday ? ' (วันนี้)' : ''}`;
         }
 
-        const enriched = masterList.map((person) => ({
-            ...person,
-            isPresent: presentSet.has(person.cleanName)
-        }));
+        const counts = { present: 0, field: 0, leave: 0, absent: 0, noRecord: 0 };
+        const enriched = masterList.map((person) => {
+            const status = statusMap.get(person.cleanName) || 'noRecord';
+            counts[status] += 1;
+            return { ...person, status };
+        });
 
-        const totalAll = enriched.length;
-        const presentAll = enriched.filter((x) => x.isPresent).length;
-        const absentAll = totalAll - presentAll;
-        const pct = totalAll > 0 ? ((presentAll / totalAll) * 100).toFixed(1) : '0.0';
-
-        document.getElementById('spTotalCount').textContent = totalAll.toLocaleString('th-TH');
-        document.getElementById('spPresentCount').textContent = presentAll.toLocaleString('th-TH');
-        document.getElementById('spAbsentCount').textContent = absentAll.toLocaleString('th-TH');
-        document.getElementById('spPercentCount').textContent = `${pct}%`;
+        document.getElementById('spTotalCount').textContent = enriched.length.toLocaleString('th-TH');
+        document.getElementById('spPresentCount').textContent = counts.present.toLocaleString('th-TH');
+        document.getElementById('spFieldCount').textContent = counts.field.toLocaleString('th-TH');
+        document.getElementById('spLeaveCount').textContent = counts.leave.toLocaleString('th-TH');
+        document.getElementById('spAbsentCount').textContent = counts.absent.toLocaleString('th-TH');
+        document.getElementById('spNoRecordCount').textContent = counts.noRecord.toLocaleString('th-TH');
 
         const filtered = enriched.filter((item) => {
             const matchName = !searchQuery || item.fullname.toLowerCase().includes(searchQuery);
             const matchDept = !selectedDept || item.department === selectedDept;
-            const matchStatus =
-                selectedStatusFilter === 'all' ||
-                (selectedStatusFilter === 'present' && item.isPresent) ||
-                (selectedStatusFilter === 'absent' && !item.isPresent);
+            const matchStatus = selectedStatusFilter === 'all' || item.status === selectedStatusFilter;
             return matchName && matchDept && matchStatus;
         });
 
@@ -419,15 +469,12 @@
         }
 
         tbody.innerHTML = filtered.map((row, idx) => {
-            const statusBadge = row.isPresent
-                ? '<span class="badge bg-success fs-6 px-3 py-2">มา</span>'
-                : '<span class="badge bg-secondary fs-6 px-3 py-2">ไม่มา</span>';
-
+            const meta = STATUS_META[row.status] || STATUS_META.noRecord;
             return `
                 <tr>
                     <td class="ps-3 fw-semibold">${idx + 1}</td>
                     <td class="fw-semibold text-dark">${escapeText(row.fullname)}</td>
-                    <td class="pe-3 text-end">${statusBadge}</td>
+                    <td class="pe-3 text-end"><span class="badge ${meta.badge} fs-6 px-3 py-2">${meta.label}</span></td>
                 </tr>
             `;
         }).join('');
